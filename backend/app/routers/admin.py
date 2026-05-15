@@ -34,6 +34,29 @@ def _generate_temp_password(length: int = 12) -> str:
             return pwd
 
 
+def _credential_email_body(user: User, password: str) -> str:
+    return (
+        f"Hello {user.username},\n\n"
+        "Your technician account has been created by an Administrator.\n\n"
+        "Project: IoT Cooperative Monitor\n"
+        "Login URL: http://localhost\n\n"
+        f"Username: {user.username}\n"
+        f"Email: {user.email}\n"
+        f"Password: {password}\n\n"
+        "Use these credentials to sign in to the dashboard.\n"
+        "Keep this email private. Contact your administrator if you need your password changed.\n\n"
+        "— IoT Cooperative Monitor"
+    )
+
+
+def _sanitize_email_error(exc: Exception) -> str:
+    if isinstance(exc, TimeoutError):
+        return "Email delivery timed out."
+    if isinstance(exc, ConnectionError):
+        return "Email service is unavailable."
+    return "Email delivery failed."
+
+
 def _user_dict(user: User) -> dict:
     return {
         "id": user.id,
@@ -78,7 +101,7 @@ async def list_users(
 async def create_technician(
     body: CreateTechnicianRequest,
     db: AsyncSession = Depends(get_db),
-    admin: User = Depends(_require_admin),
+    _admin: User = Depends(_require_admin),
 ):
     if (await db.execute(select(User).where(User.email == body.email.lower()))).scalar_one_or_none():
         raise HTTPException(status_code=400, detail="Email already registered")
@@ -96,26 +119,25 @@ async def create_technician(
     await db.commit()
     await db.refresh(user)
 
-    # Best-effort welcome email — never fails the request if SMTP is unconfigured
+    email_sent = False
+    email_error = None
     try:
         send_email_sync(
             to_addr=user.email,
-            subject="Welcome to CoopIoT Monitor",
-            body_text=(
-                f"Hello {user.username},\n\n"
-                f"Your account was created by {admin.username}.\n\n"
-                f"  Username : {user.username}\n"
-                f"  Email    : {user.email}\n"
-                f"  Password : {temp_password}\n\n"
-                "Log in and change your password on first use.\n\n"
-                "— CoopIoT Monitor"
-            ),
+            subject="Welcome to IoT Cooperative Monitor",
+            body_text=_credential_email_body(user, temp_password),
         )
-    except Exception:
-        pass
+        email_sent = True
+    except Exception as exc:
+        email_error = _sanitize_email_error(exc)
 
-    # Return temp_password so admin can share it manually if email delivery fails
-    return {**_user_dict(user), "temp_password": temp_password}
+    # Return temp_password so admin can share it manually if email delivery fails.
+    return {
+        **_user_dict(user),
+        "temp_password": temp_password,
+        "email_sent": email_sent,
+        "email_error": email_error,
+    }
 
 
 @router.patch("/users/{user_id}/block")

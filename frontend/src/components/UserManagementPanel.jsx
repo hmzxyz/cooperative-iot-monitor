@@ -97,9 +97,19 @@ export default function UserManagementPanel({ onClose }) {
         body: JSON.stringify(form),
       });
       setUsers((prev) => [created, ...prev]);
-      setNewCreds({ username: created.username, email: created.email, password: created.temp_password });
+      setNewCreds({
+        username: created.username,
+        email: created.email,
+        password: created.temp_password,
+        emailSent: created.email_sent,
+        emailError: created.email_error,
+      });
       setForm({ email: '', username: '' });
-      setSuccess(`Account created for ${created.username}.`);
+      setSuccess(
+        created.email_sent
+          ? 'Technician account created and credentials email sent.'
+          : 'Technician account created, but email delivery failed. Copy the credentials manually.'
+      );
     } catch (e) {
       setError(e.message);
     } finally {
@@ -159,7 +169,10 @@ export default function UserManagementPanel({ onClose }) {
               <strong className="umgmt-creds-password">{newCreds.password}</strong>
             </div>
             <p className="umgmt-creds-note">
-              A welcome email was sent (if SMTP is configured). Copy these credentials as a backup.
+              {newCreds.emailSent
+                ? 'Credentials were emailed. Keep this copy only as a fallback.'
+                : 'Email delivery failed. Copy these credentials manually.'}
+              {!newCreds.emailSent && newCreds.emailError ? ` ${newCreds.emailError}` : ''}
             </p>
           </div>
         )}
