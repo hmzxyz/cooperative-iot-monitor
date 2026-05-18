@@ -15,6 +15,7 @@ from app.telemetry import (
     persist_canonical_telemetry,
     validate_telemetry_payload,
 )
+from app.services.anomaly_email_alerts import send_predictive_alerts_for_reading
 
 
 logger = logging.getLogger(__name__)
@@ -100,7 +101,9 @@ class MQTTSubscriber:
         async with AsyncSessionLocal() as db:
             reading = await persist_canonical_telemetry(db, telemetry)
 
+        reading_snapshot = reading.to_dict()
         await broadcast_readings(self.realtime_manager, [reading])
+        asyncio.create_task(_send_alerts_background(reading_snapshot))
         logger.info("Accepted MQTT telemetry device_id=%s tick=%s status=%s", reading.device_id, reading.tick, reading.status)
 
 
@@ -126,3 +129,14 @@ def _log_task_result(future: asyncio.Future[Any]) -> None:
         future.result()
     except Exception:
         logger.exception("Unhandled MQTT telemetry ingestion error")
+
+
+async def _send_alerts_background(reading: dict[str, Any]) -> None:
+    try:
+        await send_predictive_alerts_for_reading(reading)
+    except Exception:
+        logger.error(
+            "Predictive alert dispatch failed device_id=%s status=%s",
+            reading.get("device_id"),
+            reading.get("status"),
+        )
