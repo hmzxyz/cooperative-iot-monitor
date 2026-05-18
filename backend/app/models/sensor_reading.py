@@ -7,6 +7,7 @@ from sqlalchemy import Column, DateTime, Float, Integer, String
 from sqlalchemy.dialects.postgresql import JSONB
 
 from app.database import Base
+from app.services.predictive_insights import generate_predictive_insight
 
 
 class SensorReading(Base):
@@ -36,6 +37,7 @@ class SensorReading(Base):
             "status": self.status,
             "anomaly_score": self.anomaly_score,
             "decision_reason": self.decision_reason,
+            "predictive_insight": generate_predictive_insight(self),
             "sensors": self.sensors,
             "payload": self.payload,
             "timestamp": self.timestamp.isoformat() if self.timestamp else None,

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import SensorCard from './components/SensorCard.jsx';
 import HistoryChart from './components/HistoryChart.jsx';
 import MachineStatusPanel from './components/MachineStatusPanel.jsx';
+import PredictiveInsightPanel from './components/PredictiveInsightPanel.jsx';
 import Navbar from './components/Navbar.jsx';
 import UserManagementPanel from './components/UserManagementPanel.jsx';
 import { SENSOR_CONFIGS, SENSOR_KEYS } from './config.js';
@@ -32,6 +33,7 @@ function Dashboard() {
   const [sensorData, setSensorData] = useState({});
   const [lastUpdated, setLastUpdated] = useState(null);
   const [latestReadingsByDevice, setLatestReadingsByDevice] = useState({});
+  const [predictiveInsightsByDevice, setPredictiveInsightsByDevice] = useState({});
   const [devices, setDevices] = useState([]);
   const [selectedDevice, setSelectedDevice] = useState('');
   const [devicesError, setDevicesError] = useState('');
@@ -91,6 +93,15 @@ function Dashboard() {
       const next = { ...prev };
       acceptedReadings.forEach((reading) => {
         next[reading.device_id] = reading;
+      });
+      return next;
+    });
+    setPredictiveInsightsByDevice((prev) => {
+      const next = { ...prev };
+      acceptedReadings.forEach((reading) => {
+        if (reading.predictive_insight) {
+          next[reading.device_id] = reading.predictive_insight;
+        }
       });
       return next;
     });
@@ -175,6 +186,37 @@ function Dashboard() {
     };
   }, [token, selectedDevice, logout, applySensorSnapshot]);
 
+  useEffect(() => {
+    if (!token || !selectedDevice) {
+      return undefined;
+    }
+
+    let cancelled = false;
+
+    const loadPredictiveInsight = async () => {
+      try {
+        const response = await apiFetch(`/predict/insights?device_id=${encodeURIComponent(selectedDevice)}`, token);
+        if (cancelled) {
+          return;
+        }
+        setPredictiveInsightsByDevice((prev) => ({
+          ...prev,
+          [selectedDevice]: response?.insight || null,
+        }));
+      } catch (err) {
+        if (err.message === 'unauthorized') {
+          logout();
+        }
+      }
+    };
+
+    loadPredictiveInsight();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [token, selectedDevice, logout]);
+
   const sensorCards = useMemo(
     () =>
       SENSOR_KEYS.map((sensorKey) => ({
@@ -189,6 +231,7 @@ function Dashboard() {
   const connectionLabel = useMemo(() => connectionLabelFor(connectionState), [connectionState]);
   const lastUpdatedLabel = lastUpdated ? `Updated ${lastUpdated.toLocaleTimeString()}` : 'Waiting for backend data';
   const selectedMachineReading = selectedDevice ? latestReadingsByDevice[selectedDevice] : null;
+  const selectedPredictiveInsight = selectedDevice ? predictiveInsightsByDevice[selectedDevice] : null;
 
   return (
     <>
@@ -252,6 +295,7 @@ function Dashboard() {
                   ))}
                 </div>
                 <MachineStatusPanel deviceId={selectedDevice} reading={selectedMachineReading} />
+                <PredictiveInsightPanel insight={selectedPredictiveInsight} />
               </main>
             </section>
 

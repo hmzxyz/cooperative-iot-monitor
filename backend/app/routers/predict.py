@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.auth import get_current_user
 from app.database import get_db
 from app.models.sensor_reading import SensorReading
+from app.services.predictive_insights import generate_predictive_insight
 
 router = APIRouter(prefix="/api/predict", tags=["predict"])
 
@@ -110,4 +111,43 @@ async def analytics(
         "device_id": row.device_id,
         "tick": row.tick,
         "timestamp": row.timestamp.isoformat() if row.timestamp else None,
+    }
+
+
+@router.get("/insights")
+async def insights(
+    device_id: str | None = None,
+    db: AsyncSession = Depends(get_db),
+    _user=Depends(get_current_user),
+):
+    stmt = select(
+        SensorReading.id,
+        SensorReading.device_id,
+        SensorReading.sensor_id,
+        SensorReading.tick,
+        SensorReading.status,
+        SensorReading.anomaly_score,
+        SensorReading.decision_reason,
+        SensorReading.sensors,
+        SensorReading.timestamp,
+    ).where(SensorReading.sensors.is_not(None))
+    if device_id:
+        stmt = stmt.where(SensorReading.device_id == device_id)
+    stmt = stmt.order_by(desc(SensorReading.timestamp), desc(SensorReading.id)).limit(1)
+    result = await db.execute(stmt)
+    row = result.first()
+    if not row:
+        return {
+            "insight": None,
+            "device_id": device_id,
+            "data_quality": "no_data",
+        }
+
+    insight = generate_predictive_insight(row)
+    return {
+        "insight": insight,
+        "device_id": row.device_id,
+        "tick": row.tick,
+        "timestamp": row.timestamp.isoformat() if row.timestamp else None,
+        "data_quality": "latest_persisted_reading",
     }
