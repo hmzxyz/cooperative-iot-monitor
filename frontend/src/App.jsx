@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import SensorCard from './components/SensorCard.jsx';
 import HistoryChart from './components/HistoryChart.jsx';
+import MachineStatusPanel from './components/MachineStatusPanel.jsx';
 import Navbar from './components/Navbar.jsx';
 import UserManagementPanel from './components/UserManagementPanel.jsx';
 import { SENSOR_CONFIGS, SENSOR_KEYS } from './config.js';
@@ -30,6 +31,7 @@ function Dashboard() {
   const [userMgmtOpen, setUserMgmtOpen] = useState(false);
   const [sensorData, setSensorData] = useState({});
   const [lastUpdated, setLastUpdated] = useState(null);
+  const [latestReadingsByDevice, setLatestReadingsByDevice] = useState({});
   const [devices, setDevices] = useState([]);
   const [selectedDevice, setSelectedDevice] = useState('');
   const [devicesError, setDevicesError] = useState('');
@@ -85,6 +87,13 @@ function Dashboard() {
 
     mergeDevices(acceptedReadings.map((reading) => reading.device_id));
     setDevicesError('');
+    setLatestReadingsByDevice((prev) => {
+      const next = { ...prev };
+      acceptedReadings.forEach((reading) => {
+        next[reading.device_id] = reading;
+      });
+      return next;
+    });
 
     const activeDevice = selectedDevice || acceptedReadings[0].device_id;
     if (!selectedDevice) {
@@ -179,6 +188,7 @@ function Dashboard() {
 
   const connectionLabel = useMemo(() => connectionLabelFor(connectionState), [connectionState]);
   const lastUpdatedLabel = lastUpdated ? `Updated ${lastUpdated.toLocaleTimeString()}` : 'Waiting for backend data';
+  const selectedMachineReading = selectedDevice ? latestReadingsByDevice[selectedDevice] : null;
 
   return (
     <>
@@ -241,6 +251,7 @@ function Dashboard() {
                     <SensorCard key={key} label={label} value={value} unit={unit} />
                   ))}
                 </div>
+                <MachineStatusPanel deviceId={selectedDevice} reading={selectedMachineReading} />
               </main>
             </section>
 

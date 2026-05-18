@@ -661,6 +661,136 @@ input {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
+.machine-status {
+  margin-top: 20px;
+  padding: 20px;
+  border-radius: 20px;
+  background: rgba(15, 23, 42, 0.82);
+  border: 1px solid rgba(148, 163, 184, 0.08);
+}
+
+.machine-status__header {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  align-items: flex-start;
+  margin-bottom: 18px;
+}
+
+.machine-status__title {
+  margin: 6px 0 0;
+  font-size: 1.15rem;
+  letter-spacing: 0.01em;
+}
+
+.machine-status__badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 104px;
+  padding: 0.5rem 0.85rem;
+  border-radius: 999px;
+  font-size: 0.76rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  border: 1px solid rgba(148, 163, 184, 0.12);
+  white-space: nowrap;
+}
+
+.machine-status__badge--running {
+  background: rgba(34, 197, 94, 0.14);
+  color: #bbf7d0;
+  border-color: rgba(34, 197, 94, 0.24);
+}
+
+.machine-status__badge--watch {
+  background: rgba(93, 220, 255, 0.13);
+  color: #bae6fd;
+  border-color: rgba(93, 220, 255, 0.24);
+}
+
+.machine-status__badge--warning {
+  background: rgba(245, 158, 11, 0.15);
+  color: #fde68a;
+  border-color: rgba(245, 158, 11, 0.26);
+}
+
+.machine-status__badge--critical {
+  background: rgba(239, 68, 68, 0.15);
+  color: #fecaca;
+  border-color: rgba(239, 68, 68, 0.28);
+}
+
+.machine-status__badge--unknown {
+  background: rgba(100, 116, 139, 0.16);
+  color: #cbd5e1;
+}
+
+.machine-status__metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.machine-status__metrics div {
+  min-width: 0;
+  padding: 12px;
+  border-radius: 16px;
+  background: rgba(15, 23, 42, 0.68);
+  border: 1px solid rgba(148, 163, 184, 0.08);
+}
+
+.machine-status__metrics span {
+  display: block;
+  margin-bottom: 7px;
+  color: var(--text-muted);
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.machine-status__metrics strong {
+  display: block;
+  overflow-wrap: anywhere;
+  font-size: 0.95rem;
+}
+
+.machine-status__metric-wide {
+  grid-column: span 2;
+}
+
+.machine-status__reasons {
+  margin-top: 14px;
+  padding: 14px;
+  border-radius: 16px;
+  background: rgba(15, 23, 42, 0.56);
+  border: 1px solid rgba(148, 163, 184, 0.08);
+}
+
+.machine-status__reasons h4 {
+  margin: 0 0 10px;
+  color: #94a3b8;
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.machine-status__reasons ul {
+  margin: 0;
+  padding-left: 18px;
+  color: #e2e8f0;
+}
+
+.machine-status__reasons li + li {
+  margin-top: 6px;
+}
+
+.machine-status__reasons p {
+  margin: 0;
+  color: #94a3b8;
+}
+
 .sensor-card {
   position: relative;
   padding: 24px;
@@ -762,6 +892,18 @@ input {
 @media (max-width: 840px) {
   .grid-panel {
     grid-template-columns: 1fr;
+  }
+
+  .machine-status__header {
+    flex-direction: column;
+  }
+
+  .machine-status__metrics {
+    grid-template-columns: 1fr;
+  }
+
+  .machine-status__metric-wide {
+    grid-column: auto;
   }
 
   .control-panel {
