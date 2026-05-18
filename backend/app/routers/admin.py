@@ -86,6 +86,31 @@ class CreateTechnicianRequest(BaseModel):
     username: str = Field(..., min_length=3)
 
 
+class UpdateTechnicianRequest(BaseModel):
+    email: EmailStr | None = None
+    username: str | None = Field(default=None, min_length=3)
+
+
+def _normalize_username(username: str) -> str:
+    cleaned = username.strip()
+    if len(cleaned) < 3:
+        raise HTTPException(status_code=400, detail="Username must be at least 3 characters")
+    return cleaned
+
+
+async def _get_manageable_technician_or_404(
+    db: AsyncSession,
+    user_id: int,
+    admin: User,
+) -> User:
+    user = await _get_user_or_404(db, user_id)
+    if user.id == admin.id:
+        raise HTTPException(status_code=400, detail="Cannot manage your own admin account")
+    if user.role != "technician":
+        raise HTTPException(status_code=400, detail="Only technician accounts can be managed")
+    return user
+
+
 # ── Routes ─────────────────────────────────────────────────────────────────
 
 @router.get("/users")
@@ -103,15 +128,18 @@ async def create_technician(
     db: AsyncSession = Depends(get_db),
     _admin: User = Depends(_require_admin),
 ):
-    if (await db.execute(select(User).where(User.email == body.email.lower()))).scalar_one_or_none():
+    email = str(body.email).strip().lower()
+    username = _normalize_username(body.username)
+
+    if (await db.execute(select(User).where(User.email == email))).scalar_one_or_none():
         raise HTTPException(status_code=400, detail="Email already registered")
-    if (await db.execute(select(User).where(User.username == body.username))).scalar_one_or_none():
+    if (await db.execute(select(User).where(User.username == username))).scalar_one_or_none():
         raise HTTPException(status_code=400, detail="Username already taken")
 
     temp_password = _generate_temp_password()
     user = User(
-        email=body.email.lower(),
-        username=body.username,
+        email=email,
+        username=username,
         hashed_password=hash_password(temp_password),
         role="technician",
     )
@@ -140,19 +168,53 @@ async def create_technician(
     }
 
 
+@router.patch("/users/{user_id}")
+async def update_technician(
+    user_id: int,
+    body: UpdateTechnicianRequest,
+    db: AsyncSession = Depends(get_db),
+    admin: User = Depends(_require_admin),
+):
+    user = await _get_manageable_technician_or_404(db, user_id, admin)
+
+    if body.email is None and body.username is None:
+        raise HTTPException(status_code=400, detail="No update fields provided")
+
+    if body.email is not None:
+        email = str(body.email).strip().lower()
+        if email != user.email:
+            existing = (
+                await db.execute(select(User).where(User.email == email, User.id != user.id))
+            ).scalar_one_or_none()
+            if existing:
+                raise HTTPException(status_code=400, detail="Email already registered")
+            user.email = email
+
+    if body.username is not None:
+        username = _normalize_username(body.username)
+        if username != user.username:
+            existing = (
+                await db.execute(select(User).where(User.username == username, User.id != user.id))
+            ).scalar_one_or_none()
+            if existing:
+                raise HTTPException(status_code=400, detail="Username already taken")
+            user.username = username
+
+    await db.commit()
+    await db.refresh(user)
+    return _user_dict(user)
+
+
 @router.patch("/users/{user_id}/block")
 async def block_user(
     user_id: int,
     db: AsyncSession = Depends(get_db),
     admin: User = Depends(_require_admin),
 ):
-    user = await _get_user_or_404(db, user_id)
-    if user.id == admin.id:
-        raise HTTPException(status_code=400, detail="Cannot block your own account")
-    if user.role == "admin":
-        raise HTTPException(status_code=400, detail="Cannot block another admin")
+    user = await _get_manageable_technician_or_404(db, user_id, admin)
     user.is_blocked = True
     await db.commit()
+    await db.refresh(user)
     return _user_dict(user)
 
 
@@ -160,9 +222,23 @@ async def block_user(
 async def unblock_user(
     user_id: int,
     db: AsyncSession = Depends(get_db),
-    _admin: User = Depends(_require_admin),
+    admin: User = Depends(_require_admin),
 ):
-    user = await _get_user_or_404(db, user_id)
+    user = await _get_manageable_technician_or_404(db, user_id, admin)
     user.is_blocked = False
     await db.commit()
+    await db.refresh(user)
     return _user_dict(user)
+
+
+@router.delete("/users/{user_id}")
+async def delete_technician(
+    user_id: int,
+    db: AsyncSession = Depends(get_db),
+    admin: User = Depends(_require_admin),
+):
+    user = await _get_manageable_technician_or_404(db, user_id, admin)
+    deleted_id = user.id
+    await db.delete(user)
+    await db.commit()
+    return {"id": deleted_id, "deleted": True}

@@ -44,7 +44,7 @@ class RegisterRequest(BaseModel):
     email: EmailStr
     username: str = Field(..., min_length=3)
     password: str = Field(..., min_length=8)
-    role: Literal["technician", "admin", "viewer"] = "technician"
+    role: Literal["technician"] = "technician"
     phone: str | None = None
     security_question: str | None = None
     security_answer: str | None = None

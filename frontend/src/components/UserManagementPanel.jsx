@@ -1,5 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
-import { apiFetch } from '../api.js';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 
 async function adminFetch(path, token, options = {}) {
@@ -19,46 +18,119 @@ function roleLabel(role) {
   return role || 'User';
 }
 
-function UserRow({ user, currentUserId, onBlock, onUnblock }) {
-  const isSelf = user.id === currentUserId;
-  const isAdmin = user.role === 'admin';
-  const canToggle = !isSelf && !isAdmin;
+function UserRow({
+  user,
+  isEditing,
+  editForm,
+  busy,
+  onStartEdit,
+  onCancelEdit,
+  onEditField,
+  onSaveEdit,
+  onBlock,
+  onUnblock,
+  onDelete,
+}) {
+  const isBlocked = user.is_blocked;
+  const canManage = user.role === 'technician';
 
   return (
-    <div className={`umgmt-user-row${user.is_blocked ? ' umgmt-user-row--blocked' : ''}`}>
-      <div className="umgmt-user-avatar" aria-hidden="true">
-        {(user.username?.[0] ?? '?').toUpperCase()}
-      </div>
-      <div className="umgmt-user-info">
-        <span className="umgmt-user-name">
-          {user.username}
-          {isSelf && <span className="umgmt-self-tag"> (you)</span>}
-        </span>
-        <span className="umgmt-user-email">{user.email}</span>
-      </div>
-      <div className="umgmt-user-meta">
-        <span className={`navbar__role-badge navbar__role-badge--${user.role}`}>
-          {roleLabel(user.role)}
-        </span>
-        {user.is_blocked && (
-          <span className="umgmt-blocked-badge">Suspended</span>
+    <div className={`umgmt-user-row${isBlocked ? ' umgmt-user-row--blocked' : ''}`}>
+      <div className="umgmt-user-row-main">
+        <div className="umgmt-user-avatar" aria-hidden="true">
+          {(user.username?.[0] ?? '?').toUpperCase()}
+        </div>
+        <div className="umgmt-user-info">
+          <span className="umgmt-user-name">{user.username}</span>
+          <span className="umgmt-user-email">{user.email}</span>
+        </div>
+        <div className="umgmt-user-meta">
+          <span className={`navbar__role-badge navbar__role-badge--${user.role}`}>
+            {roleLabel(user.role)}
+          </span>
+          {isBlocked && (
+            <span className="umgmt-blocked-badge">Blocked</span>
+          )}
+        </div>
+        {canManage && (
+          <div className="umgmt-user-actions">
+            <button
+              type="button"
+              className="umgmt-action-btn umgmt-action-btn--edit"
+              onClick={() => onStartEdit(user)}
+              disabled={busy || isEditing}
+            >
+              Edit
+            </button>
+            <button
+              type="button"
+              className={`umgmt-action-btn${isBlocked ? ' umgmt-action-btn--unblock' : ' umgmt-action-btn--block'}`}
+              onClick={() => isBlocked ? onUnblock(user.id) : onBlock(user.id)}
+              disabled={busy}
+              title={isBlocked ? 'Restore technician access' : 'Block technician access'}
+            >
+              {isBlocked ? 'Unblock' : 'Block'}
+            </button>
+            <button
+              type="button"
+              className="umgmt-action-btn umgmt-action-btn--delete"
+              onClick={() => onDelete(user)}
+              disabled={busy}
+            >
+              Delete
+            </button>
+          </div>
         )}
       </div>
-      {canToggle && (
-        <button
-          className={`umgmt-toggle-btn${user.is_blocked ? ' umgmt-toggle-btn--unblock' : ' umgmt-toggle-btn--block'}`}
-          onClick={() => user.is_blocked ? onUnblock(user.id) : onBlock(user.id)}
-          title={user.is_blocked ? 'Restore access' : 'Suspend account'}
-        >
-          {user.is_blocked ? 'Restore' : 'Suspend'}
-        </button>
+
+      {isEditing && (
+        <form className="umgmt-edit-form" onSubmit={(e) => onSaveEdit(e, user.id)}>
+          <div className="field">
+            <label htmlFor={`umgmt-edit-email-${user.id}`}>Email</label>
+            <input
+              id={`umgmt-edit-email-${user.id}`}
+              type="email"
+              required
+              value={editForm.email}
+              onChange={(e) => onEditField('email', e.target.value)}
+            />
+          </div>
+          <div className="field">
+            <label htmlFor={`umgmt-edit-username-${user.id}`}>Username</label>
+            <input
+              id={`umgmt-edit-username-${user.id}`}
+              type="text"
+              required
+              minLength={3}
+              value={editForm.username}
+              onChange={(e) => onEditField('username', e.target.value)}
+            />
+          </div>
+          <div className="umgmt-edit-actions">
+            <button
+              type="button"
+              className="umgmt-secondary-btn"
+              onClick={onCancelEdit}
+              disabled={busy}
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              className="primary-button umgmt-save-btn"
+              disabled={busy}
+            >
+              {busy ? 'Saving...' : 'Save changes'}
+            </button>
+          </div>
+        </form>
       )}
     </div>
   );
 }
 
 export default function UserManagementPanel({ onClose }) {
-  const { token, email: currentEmail } = useAuth();
+  const { token } = useAuth();
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [form, setForm] = useState({ email: '', username: '' });
@@ -66,9 +138,15 @@ export default function UserManagementPanel({ onClose }) {
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const [newCreds, setNewCreds] = useState(null);
+  const [editingUserId, setEditingUserId] = useState(null);
+  const [editForm, setEditForm] = useState({ email: '', username: '' });
+  const [busyUserId, setBusyUserId] = useState(null);
   const panelRef = useRef(null);
 
-  const currentUser = users.find((u) => u.email === currentEmail);
+  const technicianUsers = useMemo(
+    () => users.filter((user) => user.role === 'technician'),
+    [users]
+  );
 
   useEffect(() => {
     adminFetch('/admin/users', token)
@@ -84,12 +162,19 @@ export default function UserManagementPanel({ onClose }) {
     return () => document.removeEventListener('keydown', handler);
   }, [onClose]);
 
+  const clearActionMessages = () => {
+    setError('');
+    setSuccess('');
+    setNewCreds(null);
+  };
+
   const handleCreate = async (e) => {
     e.preventDefault();
     setCreating(true);
     setError('');
     setSuccess('');
     setNewCreds(null);
+    setEditingUserId(null);
     try {
       const created = await adminFetch('/admin/users', token, {
         method: 'POST',
@@ -117,23 +202,88 @@ export default function UserManagementPanel({ onClose }) {
     }
   };
 
+  const handleStartEdit = (user) => {
+    clearActionMessages();
+    setEditingUserId(user.id);
+    setEditForm({ email: user.email, username: user.username });
+  };
+
+  const handleCancelEdit = () => {
+    setEditingUserId(null);
+    setEditForm({ email: '', username: '' });
+  };
+
+  const handleEditField = (field, value) => {
+    setEditForm((prev) => ({ ...prev, [field]: value }));
+  };
+
+  const handleSaveEdit = async (e, userId) => {
+    e.preventDefault();
+    setBusyUserId(userId);
+    clearActionMessages();
+    try {
+      const updated = await adminFetch(`/admin/users/${userId}`, token, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(editForm),
+      });
+      setUsers((prev) => prev.map((u) => (u.id === updated.id ? updated : u)));
+      setEditingUserId(null);
+      setEditForm({ email: '', username: '' });
+      setSuccess('Technician updated.');
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setBusyUserId(null);
+    }
+  };
+
   const handleBlock = async (userId) => {
-    setError('');
+    setBusyUserId(userId);
+    clearActionMessages();
     try {
       const updated = await adminFetch(`/admin/users/${userId}/block`, token, { method: 'PATCH' });
       setUsers((prev) => prev.map((u) => (u.id === updated.id ? updated : u)));
+      setSuccess('Technician blocked.');
     } catch (e) {
       setError(e.message);
+    } finally {
+      setBusyUserId(null);
     }
   };
 
   const handleUnblock = async (userId) => {
-    setError('');
+    setBusyUserId(userId);
+    clearActionMessages();
     try {
       const updated = await adminFetch(`/admin/users/${userId}/unblock`, token, { method: 'PATCH' });
       setUsers((prev) => prev.map((u) => (u.id === updated.id ? updated : u)));
+      setSuccess('Technician unblocked.');
     } catch (e) {
       setError(e.message);
+    } finally {
+      setBusyUserId(null);
+    }
+  };
+
+  const handleDelete = async (user) => {
+    const confirmed = window.confirm(`Delete technician account "${user.username}"? This cannot be undone.`);
+    if (!confirmed) return;
+
+    setBusyUserId(user.id);
+    clearActionMessages();
+    try {
+      await adminFetch(`/admin/users/${user.id}`, token, { method: 'DELETE' });
+      setUsers((prev) => prev.filter((u) => u.id !== user.id));
+      if (editingUserId === user.id) {
+        setEditingUserId(null);
+        setEditForm({ email: '', username: '' });
+      }
+      setSuccess('Technician deleted.');
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setBusyUserId(null);
     }
   };
 
@@ -209,32 +359,39 @@ export default function UserManagementPanel({ onClose }) {
               type="submit"
               disabled={creating}
             >
-              {creating ? 'Creating…' : 'Create & Send Email'}
+              {creating ? 'Creating...' : 'Create & Send Email'}
             </button>
           </form>
         </section>
 
-        {/* Users list */}
+        {/* Technicians list */}
         <section className="umgmt-section">
           <h3 className="umgmt-section-title">
-            All Users
-            {!loading && <span className="umgmt-count">{users.length}</span>}
+            Technicians
+            {!loading && <span className="umgmt-count">{technicianUsers.length}</span>}
           </h3>
 
-          {loading && <p className="umgmt-loading">Loading…</p>}
+          {loading && <p className="umgmt-loading">Loading...</p>}
 
-          {!loading && users.length === 0 && (
-            <p className="umgmt-empty">No users found.</p>
+          {!loading && technicianUsers.length === 0 && (
+            <p className="umgmt-empty">No technician accounts found.</p>
           )}
 
           <div className="umgmt-user-list">
-            {users.map((u) => (
+            {technicianUsers.map((u) => (
               <UserRow
                 key={u.id}
                 user={u}
-                currentUserId={currentUser?.id}
+                isEditing={editingUserId === u.id}
+                editForm={editForm}
+                busy={busyUserId === u.id}
+                onStartEdit={handleStartEdit}
+                onCancelEdit={handleCancelEdit}
+                onEditField={handleEditField}
+                onSaveEdit={handleSaveEdit}
                 onBlock={handleBlock}
                 onUnblock={handleUnblock}
+                onDelete={handleDelete}
               />
             ))}
           </div>

@@ -1503,12 +1503,6 @@ input {
   border: 1px solid rgba(255, 183, 3, 0.2);
 }
 
-.navbar__role-badge--viewer {
-  background: rgba(148, 163, 184, 0.12);
-  color: #94a3b8;
-  border: 1px solid rgba(148, 163, 184, 0.18);
-}
-
 /* Adjust app-shell top padding since navbar is now outside */
 .app-shell {
   padding-top: 20px;
@@ -1701,13 +1695,21 @@ input {
 
 .umgmt-user-row {
   display: flex;
-  align-items: center;
+  flex-direction: column;
+  align-items: stretch;
   gap: 12px;
   padding: 12px 14px;
   border-radius: 14px;
   background: rgba(15, 23, 42, 0.8);
   border: 1px solid rgba(148, 163, 184, 0.08);
   transition: border-color 0.15s ease;
+}
+
+.umgmt-user-row-main {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
 }
 
 .umgmt-user-row--blocked {
@@ -1776,8 +1778,17 @@ input {
   color: #f87171;
 }
 
-/* Block / unblock button */
-.umgmt-toggle-btn {
+.umgmt-user-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+}
+
+.umgmt-action-btn,
+.umgmt-secondary-btn {
   padding: 5px 12px;
   border-radius: 9999px;
   border: 1px solid transparent;
@@ -1785,30 +1796,85 @@ input {
   font-weight: 600;
   cursor: pointer;
   flex-shrink: 0;
-  transition: background 0.15s ease, color 0.15s ease;
+  transition: background 0.15s ease, color 0.15s ease, opacity 0.15s ease;
 }
 
-.umgmt-toggle-btn--block {
+.umgmt-action-btn:disabled,
+.umgmt-secondary-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.58;
+}
+
+.umgmt-action-btn--edit,
+.umgmt-secondary-btn {
+  background: rgba(148, 163, 184, 0.12);
+  border-color: rgba(148, 163, 184, 0.18);
+  color: #cbd5e1;
+}
+
+.umgmt-action-btn--edit:hover,
+.umgmt-secondary-btn:hover {
+  background: rgba(148, 163, 184, 0.2);
+}
+
+.umgmt-action-btn--block {
   background: rgba(239, 68, 68, 0.12);
   border-color: rgba(239, 68, 68, 0.22);
   color: #fca5a5;
 }
 
-.umgmt-toggle-btn--block:hover {
+.umgmt-action-btn--block:hover {
   background: rgba(239, 68, 68, 0.22);
 }
 
-.umgmt-toggle-btn--unblock {
+.umgmt-action-btn--unblock {
   background: rgba(34, 197, 94, 0.12);
   border-color: rgba(34, 197, 94, 0.22);
   color: #86efac;
 }
 
-.umgmt-toggle-btn--unblock:hover {
+.umgmt-action-btn--unblock:hover {
   background: rgba(34, 197, 94, 0.22);
+}
+
+.umgmt-action-btn--delete {
+  background: rgba(244, 63, 94, 0.12);
+  border-color: rgba(244, 63, 94, 0.22);
+  color: #fda4af;
+}
+
+.umgmt-action-btn--delete:hover {
+  background: rgba(244, 63, 94, 0.22);
+}
+
+.umgmt-edit-form {
+  display: grid;
+  gap: 12px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(148, 163, 184, 0.1);
+}
+
+.umgmt-edit-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.umgmt-save-btn {
+  min-width: unset;
+  padding: 0.55rem 0.95rem;
 }
 
 @media (max-width: 500px) {
   .navbar__brand-name { display: none; }
   .navbar__center { display: none; }
+  .umgmt-user-row-main {
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+  .umgmt-user-actions {
+    width: 100%;
+    justify-content: flex-start;
+  }
 }
