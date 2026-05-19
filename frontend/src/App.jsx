@@ -6,7 +6,7 @@ import PredictiveInsightPanel from './components/PredictiveInsightPanel.jsx';
 import AlertHistoryPanel from './components/AlertHistoryPanel.jsx';
 import Navbar from './components/Navbar.jsx';
 import UserManagementPanel from './components/UserManagementPanel.jsx';
-import { SENSOR_CONFIGS, SENSOR_KEYS } from './config.js';
+import { getSensorLabel, SENSOR_CONFIGS, SENSOR_KEYS } from './config.js';
 import { apiFetch } from './api.js';
 import { useAuth } from './context/AuthContext';
 import { useLiveReadings } from './hooks/useLiveReadings.js';
@@ -247,21 +247,24 @@ function Dashboard() {
     };
   }, [token, selectedDevice, logout]);
 
+  const selectedMachineReading = selectedDevice ? latestReadingsByDevice[selectedDevice] : null;
+  const selectedPredictiveInsight = selectedDevice ? predictiveInsightsByDevice[selectedDevice] : null;
+  const selectedMachineType = selectedMachineReading?.sensor_id || selectedMachineReading?.payload?.machine || '';
+  const labelContext = selectedDevice || selectedMachineType;
+
   const sensorCards = useMemo(
     () =>
       SENSOR_KEYS.map((sensorKey) => ({
         key: sensorKey,
-        label: SENSOR_CONFIGS[sensorKey].label,
+        label: getSensorLabel(sensorKey, labelContext || selectedMachineType),
         unit: SENSOR_CONFIGS[sensorKey].unit,
         value: formatSensorValue(sensorData[sensorKey]?.value),
       })),
-    [sensorData]
+    [labelContext, selectedMachineType, sensorData]
   );
 
   const connectionLabel = useMemo(() => connectionLabelFor(connectionState), [connectionState]);
   const lastUpdatedLabel = lastUpdated ? `Updated ${lastUpdated.toLocaleTimeString()}` : 'Waiting for backend data';
-  const selectedMachineReading = selectedDevice ? latestReadingsByDevice[selectedDevice] : null;
-  const selectedPredictiveInsight = selectedDevice ? predictiveInsightsByDevice[selectedDevice] : null;
 
   return (
     <>
@@ -333,8 +336,14 @@ function Dashboard() {
             <section className="charts-panel">
               <h2 className="charts-panel__heading">History (last 40 readings)</h2>
               <div className="charts-grid">
-                {Object.entries(SENSOR_CONFIGS).map(([key, { label, unit }]) => (
-                  <HistoryChart key={key} sensorId={key} label={label} unit={unit} deviceId={selectedDevice || null} />
+                {Object.entries(SENSOR_CONFIGS).map(([key, { unit }]) => (
+                  <HistoryChart
+                    key={key}
+                    sensorId={key}
+                    label={getSensorLabel(key, labelContext || selectedMachineType)}
+                    unit={unit}
+                    deviceId={selectedDevice || null}
+                  />
                 ))}
               </div>
             </section>
