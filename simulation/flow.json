@@ -9,40 +9,13 @@
         "id": "b57a248562f11f8b",
         "type": "global-config",
         "env": [],
-        "modules": {
-            "node-red-contrib-postgresql": "0.15.4"
-        }
-    },
-    {
-        "id": "1d9bb3f36fb36d3b",
-        "type": "postgreSQLConfig",
-        "name": "",
-        "host": "postgres-1",
-        "hostFieldType": "str",
-        "port": 5432,
-        "portFieldType": "num",
-        "database": "iot_monitor",
-        "databaseFieldType": "str",
-        "ssl": "false",
-        "sslFieldType": "bool",
-        "applicationName": "",
-        "applicationNameType": "str",
-        "max": 10,
-        "maxFieldType": "num",
-        "idle": 1000,
-        "idleFieldType": "num",
-        "connectionTimeout": 10000,
-        "connectionTimeoutFieldType": "num",
-        "user": "iot_user",
-        "userFieldType": "str",
-        "password": "iotpassword",
-        "passwordFieldType": "str"
+        "modules": {}
     },
     {
         "id": "50840c75a6f16792",
         "type": "mqtt-broker",
         "name": "Local MQTT",
-        "broker": "mosquitto-1",
+        "broker": "mosquitto",
         "port": "1883",
         "clientid": "",
         "autoConnect": true,
@@ -64,121 +37,6 @@
         "willMsg": {},
         "userProps": "",
         "sessionExpiry": ""
-    },
-    {
-        "id": "7d4dca594042323c",
-        "type": "ui_tab",
-        "name": "PFE Dashboard",
-        "icon": "dashboard",
-        "disabled": false,
-        "hidden": false
-    },
-    {
-        "id": "cfb39411e8919134",
-        "type": "ui_base",
-        "theme": {
-            "name": "theme-light",
-            "lightTheme": {
-                "default": "#0094CE",
-                "baseColor": "#0094CE",
-                "baseFont": "-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Oxygen-Sans,Ubuntu,Cantarell,Helvetica Neue,sans-serif",
-                "edited": false
-            },
-            "darkTheme": {
-                "default": "#097479",
-                "baseColor": "#097479",
-                "baseFont": "-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Oxygen-Sans,Ubuntu,Cantarell,Helvetica Neue,sans-serif",
-                "edited": false
-            },
-            "customTheme": {
-                "name": "Untitled Theme 1",
-                "default": "#4B7930",
-                "baseColor": "#4B7930",
-                "baseFont": "-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Oxygen-Sans,Ubuntu,Cantarell,Helvetica Neue,sans-serif"
-            },
-            "themeState": {
-                "base-color": {
-                    "default": "#0094CE",
-                    "value": "#0094CE",
-                    "edited": false
-                },
-                "page-titlebar-backgroundColor": {
-                    "value": "#0094CE",
-                    "edited": false
-                },
-                "page-backgroundColor": {
-                    "value": "#fafafa",
-                    "edited": false
-                },
-                "page-sidebar-backgroundColor": {
-                    "value": "#ffffff",
-                    "edited": false
-                },
-                "group-textColor": {
-                    "value": "#1bbfff",
-                    "edited": false
-                },
-                "group-borderColor": {
-                    "value": "#ffffff",
-                    "edited": false
-                },
-                "group-backgroundColor": {
-                    "value": "#ffffff",
-                    "edited": false
-                },
-                "widget-textColor": {
-                    "value": "#111111",
-                    "edited": false
-                },
-                "widget-backgroundColor": {
-                    "value": "#0094ce",
-                    "edited": false
-                },
-                "widget-borderColor": {
-                    "value": "#ffffff",
-                    "edited": false
-                },
-                "base-font": {
-                    "value": "-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Oxygen-Sans,Ubuntu,Cantarell,Helvetica Neue,sans-serif"
-                }
-            },
-            "angularTheme": {
-                "primary": "indigo",
-                "accents": "blue",
-                "warn": "red",
-                "background": "grey",
-                "palette": "light"
-            }
-        },
-        "site": {
-            "name": "Node-RED Dashboard",
-            "hideToolbar": "false",
-            "allowSwipe": "false",
-            "lockMenu": "false",
-            "allowTempTheme": "true",
-            "dateFormat": "DD/MM/YYYY",
-            "sizes": {
-                "sx": 48,
-                "sy": 48,
-                "gx": 6,
-                "gy": 6,
-                "cx": 6,
-                "cy": 6,
-                "px": 0,
-                "py": 0
-            }
-        }
-    },
-    {
-        "id": "f21d5302ac261798",
-        "type": "ui_group",
-        "name": "AI Analytics",
-        "tab": "7d4dca594042323c",
-        "order": 1,
-        "disp": true,
-        "width": 6,
-        "collapse": false,
-        "className": ""
     },
     {
         "id": "81ac9abdba94b94d",
@@ -241,7 +99,7 @@
         "initialize": "",
         "finalize": "",
         "libs": [],
-        "x": 500,
+        "x": 540,
         "y": 100,
         "wires": [
             [
@@ -264,8 +122,8 @@
         "correl": "",
         "expiry": "",
         "broker": "50840c75a6f16792",
-        "x": 1090,
-        "y": 40,
+        "x": 1050,
+        "y": 60,
         "wires": []
     },
     {
@@ -276,51 +134,15 @@
         "active": true,
         "complete": "payload",
         "x": 800,
-        "y": 120,
-        "wires": []
-    },
-    {
-        "id": "8a11cfaba4a74405",
-        "type": "postgresql",
-        "z": "3ddefefefc8e5a81",
-        "name": "",
-        "query": "SELECT * FROM ;",
-        "postgreSQLConfig": "1d9bb3f36fb36d3b",
-        "split": false,
-        "rowsPerMsg": 1,
-        "outputs": 1,
-        "x": 1190,
         "y": 240,
-        "wires": [
-            []
-        ]
-    },
-    {
-        "id": "a20dcfb5d4cd295c",
-        "type": "function",
-        "z": "3ddefefefc8e5a81",
-        "name": "FORMAT SQL",
-        "func": "/**\n * FORMAT SQL NODE\n * Purpose: Map flat simulation data to specific PostgreSQL columns.\n * Fix: Added the missing 'payload' column to satisfy NOT NULL constraints.\n */\nconst d = msg.payload;\n\nmsg.query = `\n    INSERT INTO sensor_readings (\n        device_id, \n        sensor_id, \n        tick, \n        status, \n        anomaly_score, \n        decision_reason, \n        sensors, \n        payload, \n        timestamp\n    ) \n    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9);\n`;\n\nmsg.params = [\n    d.machine_id,\n    d.machine_type,\n    d.tick,\n    d.status,\n    d.anomaly_score,\n    JSON.stringify(d.decision_reason || []), // Ensure it's not null\n    JSON.stringify(d.sensors || {}),         // Ensure it's not null\n    JSON.stringify({ source: \"gateway\" }),   // Added: The missing payload parameter\n    d.timestamp\n];\n\nreturn msg;",
-        "outputs": 1,
-        "timeout": 0,
-        "noerr": 0,
-        "initialize": "",
-        "finalize": "",
-        "libs": [],
-        "x": 820,
-        "y": 220,
-        "wires": [
-            [
-                "8a11cfaba4a74405"
-            ]
-        ]
+        "wires": []
     },
     {
         "id": "3c6412fa43f94400",
         "type": "function",
         "z": "3ddefefefc8e5a81",
         "name": "FORMAT MQTT",
-        "func": "// FORMAT MQTT\n// Canonical telemetry payload for FastAPI MQTT ingestion\n\nconst d = msg.payload || {};\n\nconst deviceId = d.machine_id;\nconst machine = d.machine_type;\n\nmsg.topic = `cooperative/device/${deviceId}/telemetry`;\n\nmsg.payload = {\n    device_id: deviceId,\n    machine: machine,\n    tick: d.tick,\n    timestamp: d.timestamp || new Date().toISOString(),\n    sensors: d.sensors || {},\n    status: d.status,\n    anomaly_score: d.anomaly_score,\n    decision_reason: d.decision_reason || []\n};\n\nreturn msg;",
+        "func": "// FORMAT MQTT\n// Canonical telemetry payload for FastAPI MQTT ingestion\n\nconst d = msg.payload || {};\n\nconst deviceId = d.device_id || d.machine_id;\nconst machine = d.machine || d.machine_type;\n\nif (!deviceId || !machine) {\n    node.warn(\"Missing deviceId or machine in payload\");\n    return null;\n}\n\nmsg.topic = `cooperative/device/${deviceId}/telemetry`;\n\nmsg.payload = {\n    device_id: deviceId,\n    machine: machine,\n    tick: d.tick,\n    timestamp: d.timestamp || new Date().toISOString(),\n    sensors: d.sensors || {},\n    status: d.status || \"RUNNING\",\n    anomaly_score: d.anomaly_score ?? 0,\n    decision_reason: d.decision_reason || []\n};\n\nreturn msg;",
         "outputs": 1,
         "timeout": 0,
         "noerr": 0,
