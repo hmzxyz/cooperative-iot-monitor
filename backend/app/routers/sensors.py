@@ -9,8 +9,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.auth import get_current_user
 from app.database import get_db
 from app.models.sensor_reading import SensorReading
+from app.services.predictive_insights import generate_predictive_insight
 
 router = APIRouter(prefix="/api/sensors", tags=["sensors"])
+ALERT_STATUSES = ("WATCH", "WARNING", "CRITICAL")
 
 
 @router.get("/devices")
@@ -20,6 +22,48 @@ async def list_devices(
 ):
     result = await db.execute(select(SensorReading.device_id).distinct().order_by(SensorReading.device_id))
     return [row[0] for row in result.all()]
+
+
+@router.get("/alerts")
+async def get_alert_history(
+    limit: int = Query(20, ge=1, le=100),
+    db: AsyncSession = Depends(get_db),
+    _user=Depends(get_current_user),
+):
+    stmt = (
+        select(
+            SensorReading.id,
+            SensorReading.device_id,
+            SensorReading.sensor_id,
+            SensorReading.tick,
+            SensorReading.status,
+            SensorReading.anomaly_score,
+            SensorReading.decision_reason,
+            SensorReading.sensors,
+            SensorReading.timestamp,
+        )
+        .where(func.upper(SensorReading.status).in_(ALERT_STATUSES))
+        .order_by(desc(SensorReading.timestamp), desc(SensorReading.id))
+        .limit(limit)
+    )
+
+    result = await db.execute(stmt)
+    alerts = []
+    for row in result.all():
+        alerts.append(
+            {
+                "id": row.id,
+                "device_id": row.device_id,
+                "machine_name": row.sensor_id,
+                "tick": row.tick,
+                "status": row.status,
+                "anomaly_score": row.anomaly_score,
+                "decision_reason": row.decision_reason,
+                "predictive_insight": generate_predictive_insight(row),
+                "timestamp": row.timestamp.isoformat() if row.timestamp else None,
+            }
+        )
+    return alerts
 
 
 @router.get("/")

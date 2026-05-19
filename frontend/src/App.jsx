@@ -3,6 +3,7 @@ import SensorCard from './components/SensorCard.jsx';
 import HistoryChart from './components/HistoryChart.jsx';
 import MachineStatusPanel from './components/MachineStatusPanel.jsx';
 import PredictiveInsightPanel from './components/PredictiveInsightPanel.jsx';
+import AlertHistoryPanel from './components/AlertHistoryPanel.jsx';
 import Navbar from './components/Navbar.jsx';
 import UserManagementPanel from './components/UserManagementPanel.jsx';
 import { SENSOR_CONFIGS, SENSOR_KEYS } from './config.js';
@@ -12,6 +13,7 @@ import { useLiveReadings } from './hooks/useLiveReadings.js';
 import LoginPage from './pages/LoginPage.jsx';
 
 const RECONCILE_INTERVAL_MS = 60_000;
+const ALERT_HISTORY_LIMIT = 12;
 
 const connectionLabelFor = (state) => {
   if (state === 'live') return 'Backend live';
@@ -34,6 +36,8 @@ function Dashboard() {
   const [lastUpdated, setLastUpdated] = useState(null);
   const [latestReadingsByDevice, setLatestReadingsByDevice] = useState({});
   const [predictiveInsightsByDevice, setPredictiveInsightsByDevice] = useState({});
+  const [alertHistory, setAlertHistory] = useState([]);
+  const [alertHistoryError, setAlertHistoryError] = useState('');
   const [devices, setDevices] = useState([]);
   const [selectedDevice, setSelectedDevice] = useState('');
   const [devicesError, setDevicesError] = useState('');
@@ -125,6 +129,20 @@ function Dashboard() {
     onReadings: handleLiveReadings,
   });
 
+  const loadAlertHistory = useCallback(async () => {
+    try {
+      const alerts = await apiFetch(`/sensors/alerts?limit=${ALERT_HISTORY_LIMIT}`, token);
+      setAlertHistory(Array.isArray(alerts) ? alerts : []);
+      setAlertHistoryError('');
+    } catch (err) {
+      if (err.message === 'unauthorized') {
+        logout();
+        return;
+      }
+      setAlertHistoryError('Could not load alert history from the backend.');
+    }
+  }, [token, logout]);
+
   useEffect(() => {
     if (!token) {
       return;
@@ -148,6 +166,18 @@ function Dashboard() {
 
     loadDevices();
   }, [token, logout]);
+
+  useEffect(() => {
+    if (!token) {
+      return undefined;
+    }
+
+    loadAlertHistory();
+    const intervalId = setInterval(loadAlertHistory, RECONCILE_INTERVAL_MS);
+    return () => {
+      clearInterval(intervalId);
+    };
+  }, [token, loadAlertHistory]);
 
   useEffect(() => {
     if (!token) {
@@ -296,6 +326,7 @@ function Dashboard() {
                 </div>
                 <MachineStatusPanel deviceId={selectedDevice} reading={selectedMachineReading} />
                 <PredictiveInsightPanel insight={selectedPredictiveInsight} />
+                <AlertHistoryPanel alerts={alertHistory} error={alertHistoryError} />
               </main>
             </section>
 
