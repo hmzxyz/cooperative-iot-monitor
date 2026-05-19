@@ -14,8 +14,11 @@ async function adminFetch(path, token, options = {}) {
 
 function roleLabel(role) {
   if (role === 'admin') return 'Administrator';
-  if (role === 'technician') return 'Technician';
-  return role || 'User';
+  return 'Technician';
+}
+
+function normalizedRole(role) {
+  return role === 'admin' ? 'admin' : 'technician';
 }
 
 function UserRow({
@@ -33,6 +36,7 @@ function UserRow({
 }) {
   const isBlocked = user.is_blocked;
   const canManage = user.role === 'technician';
+  const displayRole = normalizedRole(user.role);
 
   return (
     <div className={`umgmt-user-row${isBlocked ? ' umgmt-user-row--blocked' : ''}`}>
@@ -45,8 +49,8 @@ function UserRow({
           <span className="umgmt-user-email">{user.email}</span>
         </div>
         <div className="umgmt-user-meta">
-          <span className={`navbar__role-badge navbar__role-badge--${user.role}`}>
-            {roleLabel(user.role)}
+          <span className={`navbar__role-badge navbar__role-badge--${displayRole}`}>
+            {roleLabel(displayRole)}
           </span>
           {isBlocked && (
             <span className="umgmt-blocked-badge">Blocked</span>

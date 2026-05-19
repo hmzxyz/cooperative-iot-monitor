@@ -9,7 +9,14 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 # Local imports - ensure these match your project structure
-from app.auth import create_access_token, get_current_user, hash_password, verify_password
+from app.auth import (
+    create_access_token,
+    get_current_user,
+    hash_password,
+    invalid_role_exc,
+    is_valid_runtime_role,
+    verify_password,
+)
 from app.database import get_db
 from app.models.user import User
 from app.utils.email_utils import generate_and_store_otp, send_email_sync, validate_otp
@@ -96,6 +103,8 @@ async def verify_otp(body: OTPVerifyRequest, db: AsyncSession = Depends(get_db))
 
     if user.is_blocked:
         raise HTTPException(status_code=403, detail="Account suspended — contact your administrator")
+    if not is_valid_runtime_role(user.role):
+        raise invalid_role_exc()
 
     token = create_access_token({"sub": user.email, "role": user.role})
     # `users.last_login` is stored without timezone; keep value naive (UTC).
@@ -111,6 +120,8 @@ async def login(form: OAuth2PasswordRequestForm = Depends(), db: AsyncSession = 
         raise HTTPException(status_code=401, detail="Invalid credentials")
     if user.is_blocked:
         raise HTTPException(status_code=403, detail="Account suspended — contact your administrator")
+    if not is_valid_runtime_role(user.role):
+        raise invalid_role_exc()
 
     # `users.last_login` is stored without timezone; keep value naive (UTC).
     user.last_login = datetime.utcnow()

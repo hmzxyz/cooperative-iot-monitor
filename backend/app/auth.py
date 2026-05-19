@@ -16,6 +16,7 @@ ACCESS_TOKEN_EXPIRE_MINUTES = 60 * 8  # 8-hour sessions
 
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/auth/login")
+VALID_RUNTIME_ROLES = {"admin", "technician"}
 
 
 def hash_password(plain: str) -> str:
@@ -26,7 +27,21 @@ def verify_password(plain: str, hashed: str) -> bool:
     return pwd_context.verify(plain, hashed)
 
 
+def is_valid_runtime_role(role: str | None) -> bool:
+    return role in VALID_RUNTIME_ROLES
+
+
+def invalid_role_exc() -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_403_FORBIDDEN,
+        detail="Invalid user role",
+    )
+
+
 def create_access_token(data: dict) -> str:
+    role = data.get("role")
+    if role is not None and not is_valid_runtime_role(role):
+        raise invalid_role_exc()
     payload = data.copy()
     payload["exp"] = datetime.now(timezone.utc) + timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
     return jwt.encode(payload, SECRET_KEY, algorithm=ALGORITHM)
@@ -62,6 +77,8 @@ async def get_current_user(token: str = Depends(oauth2_scheme), db: AsyncSession
     user = result.scalar_one_or_none()
     if not user:
         raise _credentials_exc()
+    if not is_valid_runtime_role(user.role):
+        raise invalid_role_exc()
     if user.is_blocked:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
@@ -73,4 +90,8 @@ async def get_current_user(token: str = Depends(oauth2_scheme), db: AsyncSession
 async def get_current_user_ws(token: str | None):
     if not token:
         raise _credentials_exc()
-    return _decode_token(token)
+    payload = _decode_token(token)
+    role = payload.get("role")
+    if role is not None and not is_valid_runtime_role(role):
+        raise invalid_role_exc()
+    return payload

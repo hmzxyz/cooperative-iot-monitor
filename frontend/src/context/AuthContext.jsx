@@ -1,14 +1,19 @@
 import { createContext, useCallback, useContext, useState } from 'react';
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000/api';
+const VALID_ROLES = new Set(['admin', 'technician']);
 
 const AuthContext = createContext(null);
+
+function normalizeRole(role) {
+  return VALID_ROLES.has(role) ? role : 'technician';
+}
 
 export function AuthProvider({ children }) {
   const [token, setToken] = useState(() => localStorage.getItem('auth_token'));
   const [email, setEmail] = useState(() => localStorage.getItem('auth_email'));
   const [username, setUsername] = useState(() => localStorage.getItem('auth_username'));
-  const [role, setRole] = useState(() => localStorage.getItem('auth_role') || 'technician');
+  const [role, setRole] = useState(() => normalizeRole(localStorage.getItem('auth_role')));
 
   const parseApiError = useCallback(async (res, defaultMessage) => {
     const err = await res.json().catch(() => ({}));
@@ -41,7 +46,7 @@ export function AuthProvider({ children }) {
     } else {
       localStorage.removeItem('auth_username');
     }
-    const resolvedRole = nextRole || 'technician';
+    const resolvedRole = normalizeRole(nextRole);
     localStorage.setItem('auth_role', resolvedRole);
     setToken(nextToken);
     setEmail(nextEmail);

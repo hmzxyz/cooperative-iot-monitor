@@ -12,14 +12,18 @@ function getInitials(name) {
 
 function roleLabel(role) {
   if (role === 'admin') return 'Administrator';
-  if (role === 'technician') return 'Technician';
-  return role || 'User';
+  return 'Technician';
+}
+
+function normalizedRole(role) {
+  return role === 'admin' ? 'admin' : 'technician';
 }
 
 export default function Navbar({ connectionLabel, connectionState, onOpenUserMgmt }) {
   const { username, role, logout } = useAuth();
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef(null);
+  const displayRole = normalizedRole(role);
 
   // Close dropdown when clicking outside
   useEffect(() => {
@@ -69,8 +73,8 @@ export default function Navbar({ connectionLabel, connectionState, onOpenUserMgm
             <div className="navbar__dropdown" role="menu">
               <div className="navbar__dropdown-profile">
                 <span className="navbar__dropdown-name">{username || 'User'}</span>
-                <span className={`navbar__role-badge navbar__role-badge--${role}`}>
-                  {roleLabel(role)}
+                <span className={`navbar__role-badge navbar__role-badge--${displayRole}`}>
+                  {roleLabel(displayRole)}
                 </span>
               </div>
 
