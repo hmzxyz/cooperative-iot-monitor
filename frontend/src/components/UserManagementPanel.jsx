@@ -41,21 +41,25 @@ function UserRow({
   return (
     <div className={`umgmt-user-row${isBlocked ? ' umgmt-user-row--blocked' : ''}`}>
       <div className="umgmt-user-row-main">
-        <div className="umgmt-user-avatar" aria-hidden="true">
-          {(user.username?.[0] ?? '?').toUpperCase()}
+        <div className="umgmt-user-identity">
+          <div className="umgmt-user-avatar" aria-hidden="true">
+            {(user.username?.[0] ?? '?').toUpperCase()}
+          </div>
+          <div className="umgmt-user-info">
+            <span className="umgmt-user-name">{user.username}</span>
+            <span className="umgmt-user-email">{user.email}</span>
+          </div>
         </div>
-        <div className="umgmt-user-info">
-          <span className="umgmt-user-name">{user.username}</span>
-          <span className="umgmt-user-email">{user.email}</span>
-        </div>
+
         <div className="umgmt-user-meta">
           <span className={`navbar__role-badge navbar__role-badge--${displayRole}`}>
             {roleLabel(displayRole)}
           </span>
-          {isBlocked && (
-            <span className="umgmt-blocked-badge">Blocked</span>
-          )}
+          <span className={`umgmt-status-badge ${isBlocked ? 'umgmt-status-badge--blocked' : 'umgmt-status-badge--active'}`}>
+            {isBlocked ? 'Blocked' : 'Enabled'}
+          </span>
         </div>
+
         {canManage && (
           <div className="umgmt-user-actions">
             <button
@@ -300,6 +304,7 @@ export default function UserManagementPanel({ onClose }) {
           <div>
             <p className="section-kicker">Admin</p>
             <h2 className="umgmt-title">User Management</h2>
+            <p className="umgmt-subtitle">Create, edit, block, and remove technician accounts.</p>
           </div>
           <button className="umgmt-close" onClick={onClose} aria-label="Close">✕</button>
         </div>
@@ -333,7 +338,10 @@ export default function UserManagementPanel({ onClose }) {
 
         {/* Create technician form */}
         <section className="umgmt-section">
-          <h3 className="umgmt-section-title">Create Technician</h3>
+          <div className="umgmt-section-heading">
+            <h3 className="umgmt-section-title">Create Technician</h3>
+            <p>Credentials are generated and sent using the existing email flow.</p>
+          </div>
           <form className="umgmt-form" onSubmit={handleCreate}>
             <div className="field">
               <label htmlFor="umgmt-email">Email</label>
@@ -370,10 +378,13 @@ export default function UserManagementPanel({ onClose }) {
 
         {/* Technicians list */}
         <section className="umgmt-section">
-          <h3 className="umgmt-section-title">
-            Technicians
+          <div className="umgmt-section-heading umgmt-section-heading--inline">
+            <div>
+              <h3 className="umgmt-section-title">Technicians</h3>
+              <p>Enabled means the account can log in.</p>
+            </div>
             {!loading && <span className="umgmt-count">{technicianUsers.length}</span>}
-          </h3>
+          </div>
 
           {loading && <p className="umgmt-loading">Loading...</p>}
 

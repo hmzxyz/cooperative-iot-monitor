@@ -315,8 +315,8 @@ Implemented frontend features:
 - Machine selector.
 - Live sensor cards for selected machine.
 - Machine-aware sensor labels.
-- Machine state panel showing status, anomaly score, tick, timestamp, decision reasons.
-- Predictive maintenance insight panel.
+- Diagnostic Panel showing status, anomaly score, tick, timestamp, decision reasons, likely causes, and recommended checks.
+- Latest Alerts panel.
 - Recent alert history panel.
 - Native SVG history charts for the five sensor keys.
 - REST hydration and backend WebSocket live updates.
@@ -334,7 +334,7 @@ Do not say:
 - Mock/fallback data is part of the current production dashboard.
 - Node-RED writes directly to PostgreSQL.
 - There is an active Viewer actor.
-- ML is currently used for anomaly detection.
+- ML was evaluated as a prototype experiment and is not part of the final runtime.
 - The archived ESP32 firmware/simulator is the active deployed runtime.
 - Mosquitto WebSocket `9001` is exposed to the host by Compose; the config listens on it, but Compose only maps `1883`.
 - The backend default database is SQLite; current code defaults to PostgreSQL.
@@ -347,7 +347,7 @@ Docs with stale claims include parts of `docs/implementation_gap_analysis.md`, `
 
 Use this truth statement:
 
-> The implemented prototype is a Dockerized Industry 4.0 monitoring platform where a Node-RED simulator generates telemetry for Hopper, Mixer, and Conveyor machines, publishes bundled JSON readings to Mosquitto on `cooperative/device/{device_id}/telemetry`, and a FastAPI backend subscribes to MQTT, validates readings, persists them in PostgreSQL, broadcasts live updates through `/ws/live`, and exposes authenticated REST APIs for current values, history, alerts, prediction insights, authentication, and admin technician management. The human actors are Administrator and Technician. Anomaly detection is threshold/rule/scoring based, not ML based. The React dashboard consumes FastAPI REST and backend WebSocket data, not browser MQTT. The system is a functional prototype with simulated machines and email alert support through SMTP/Mailpit; real ESP32 deployment and ML training remain future or archived work.
+> The implemented prototype is a Dockerized Industry 4.0 monitoring platform where a Node-RED simulator generates telemetry for Hopper, Mixer, and Conveyor machines, publishes bundled JSON readings to Mosquitto on `cooperative/device/{device_id}/telemetry`, and a FastAPI backend subscribes to MQTT, validates readings, persists them in PostgreSQL, broadcasts live updates through `/ws/live`, and exposes authenticated REST APIs for current values, history, alerts, diagnostic guidance, authentication, and admin technician management. The human actors are Administrator and Technician. Anomaly detection is threshold/rule/scoring based, not ML based. The React dashboard consumes FastAPI REST and backend WebSocket data, not browser MQTT. The system is a functional prototype with simulated machines and email alert support through SMTP/Mailpit; real ESP32 deployment and ML training remain future or archived work.
 
 ## 13. FILES THAT SUPPORT YOUR FINDINGS
 

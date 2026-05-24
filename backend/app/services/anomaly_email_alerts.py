@@ -103,12 +103,12 @@ def _build_alert_body(reading: dict[str, Any], insight: dict[str, Any] | None, s
         f"Timestamp: {_format_timestamp(reading.get('timestamp'))}\n\n"
         "Decision reason:\n"
         f"{decision_reason_text}\n\n"
-        "Predictive issue summary:\n"
-        f"{(insight or {}).get('issue_summary') or 'No predictive issue summary reported.'}\n\n"
+        "Diagnostic maintenance summary:\n"
+        f"{(insight or {}).get('issue_summary') or 'No diagnostic maintenance summary reported.'}\n\n"
         f"{_list_text('Likely causes', (insight or {}).get('likely_causes'))}\n\n"
         f"{_list_text('Recommended actions', (insight or {}).get('recommended_actions'))}\n\n"
         "Dashboard URL: http://localhost\n\n"
-        "This alert is generated from the latest backend telemetry and rule-based predictive insight."
+        "This alert is generated from the latest backend telemetry and rule-based diagnostic logic."
     )
 
 
@@ -129,7 +129,7 @@ async def send_predictive_alerts_for_reading(reading: dict[str, Any]) -> None:
     if status not in ALERT_STATUSES or not device_id:
         return
     if not _should_attempt_alert(device_id, status):
-        logger.info("Predictive alert suppressed by cooldown device_id=%s status=%s", device_id, status)
+        logger.info("Diagnostic alert suppressed by cooldown device_id=%s status=%s", device_id, status)
         return
 
     insight = reading.get("predictive_insight") or generate_predictive_insight(reading)
@@ -137,7 +137,7 @@ async def send_predictive_alerts_for_reading(reading: dict[str, Any]) -> None:
         recipients = await _active_technician_emails(db)
 
     if not recipients:
-        logger.info("Predictive alert skipped; no active technicians device_id=%s status=%s", device_id, status)
+        logger.info("Diagnostic alert skipped; no enabled technicians device_id=%s status=%s", device_id, status)
         return
 
     subject = _build_alert_subject(reading, status)
@@ -155,15 +155,14 @@ async def send_predictive_alerts_for_reading(reading: dict[str, Any]) -> None:
             sent_count += 1
         except Exception as exc:
             logger.warning(
-                "Predictive alert email failed device_id=%s status=%s recipient=%s error=%s",
+                "Diagnostic alert email failed device_id=%s status=%s error=%s",
                 device_id,
                 status,
-                recipient,
                 _safe_email_error(exc),
             )
 
     logger.info(
-        "Predictive alert email dispatch complete device_id=%s status=%s recipients=%s sent=%s",
+        "Diagnostic alert email dispatch complete device_id=%s status=%s recipients=%s sent=%s",
         device_id,
         status,
         len(recipients),

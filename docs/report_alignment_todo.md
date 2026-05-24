@@ -40,7 +40,7 @@ Node-RED generates canonical telemetry payloads and publishes them to Mosquitto.
 - Persists readings to PostgreSQL.
 - Exposes authenticated REST endpoints for dashboard data, historical charts, predictions, alert history, authentication, and admin workflows.
 - Broadcasts live readings through `/ws/live`.
-- Generates predictive insights from persisted telemetry.
+- Generates diagnostic maintenance guidance from persisted telemetry.
 - Sends predictive anomaly email alerts with cooldown.
 
 ### PostgreSQL
@@ -52,10 +52,10 @@ Node-RED generates canonical telemetry payloads and publishes them to Mosquitto.
 ### React
 
 - Provides the authenticated dashboard UI.
-- Consumes FastAPI REST endpoints for hydration, history charts, alert history, and predictive insight.
+- Consumes FastAPI REST endpoints for hydration, history charts, alert history, and diagnostic guidance.
 - Consumes FastAPI `/ws/live` for live updates.
 - Does not consume Mosquitto directly in the production data path.
-- Displays live sensor values, historical charts, machine state, predictive insight, alert history, and admin technician management.
+- Displays live sensor values, historical charts, the Diagnostic Panel, alert history, and admin technician management.
 
 ### Mailpit / Gmail SMTP
 
@@ -149,8 +149,8 @@ Technician workflows currently implemented:
 - Dashboard monitoring.
 - Live sensor values.
 - Historical charts.
-- Machine state panel.
-- Predictive maintenance insight.
+- Diagnostic Panel.
+- Latest Alerts.
 - Alert history.
 - Receive predictive anomaly email alerts.
 
@@ -167,7 +167,7 @@ The monitoring pipeline currently implemented:
 5. FastAPI persists readings to PostgreSQL.
 6. FastAPI broadcasts live readings through `/ws/live`.
 7. React receives REST hydration and WebSocket updates.
-8. React displays live values, history, machine state, predictive insight, and alert history.
+8. React displays live values, history, diagnostic guidance, and alert history.
 
 ## 11. Implemented Alert Workflows
 
@@ -176,7 +176,7 @@ The alert and prediction workflow currently implemented:
 1. Node-RED computes rule-based anomaly signals.
 2. Telemetry includes `status`, `anomaly_score`, and `decision_reason`.
 3. FastAPI validates and persists abnormal readings.
-4. Backend predictive insight is generated from the latest persisted telemetry.
+4. Backend diagnostic guidance is generated from the latest persisted telemetry.
 5. Predictive anomaly email alerts are sent to active technicians with cooldown behavior.
 6. Alert history displays recent `WATCH`, `WARNING`, and `CRITICAL` readings.
 
@@ -189,7 +189,7 @@ Implemented status values:
 
 ## 12. Sensor Model Note
 
-The fixed sensor schema is intentional for backend validation, database consistency, dashboard charts, CSV export, and future ML feature extraction.
+The fixed sensor schema is intentional for backend validation, database consistency, dashboard charts, CSV export, and future analytics feature extraction.
 
 Machine-specific interpretation:
 
@@ -215,8 +215,8 @@ Chapter 4 should describe the implemented system in this order:
 - React dashboard architecture using REST and `/ws/live`.
 - Live sensor cards and machine-aware labels.
 - Historical charts from backend data.
-- Machine state panel.
-- Predictive maintenance insight panel.
+- Diagnostic Panel.
+- Latest Alerts panel.
 - Alert history panel.
 - Predictive anomaly email alert workflow and cooldown.
 - Authentication and role model.
@@ -267,7 +267,7 @@ Review and update these sections if they exist:
 Future work should be clearly marked as future work, not implemented runtime:
 
 - Dataset export.
-- ML experiment after enough historical data is collected.
+- ML experiment after enough historical data is collected, if ever reintroduced.
 - Password-change and password-reset improvements.
 - Real hardware calibration.
 - Machine-specific thresholds stored in the database.
@@ -285,7 +285,7 @@ Future work should be clearly marked as future work, not implemented runtime:
 - [ ] Report contains no Viewer runtime role.
 - [ ] Report states Node-RED does not write directly to PostgreSQL.
 - [ ] Report includes backend MQTT ingestion and PostgreSQL persistence.
-- [ ] Report includes predictive insights.
+- [ ] Report includes diagnostic maintenance guidance.
 - [ ] Report includes predictive anomaly email alerts.
 - [ ] Report includes alert history.
 - [ ] Report includes admin technician management.

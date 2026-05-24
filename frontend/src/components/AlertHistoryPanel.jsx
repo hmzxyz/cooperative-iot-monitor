@@ -42,18 +42,13 @@ function stringifyReason(value) {
   }
 }
 
-function summarizeReasons(value) {
+function normalizeReasons(value) {
   if (Array.isArray(value)) {
-    const reasons = value.map(stringifyReason).filter(Boolean);
-    if (reasons.length === 0) {
-      return 'No decision reason reported.';
-    }
-    const suffix = reasons.length > 2 ? ` +${reasons.length - 2} more` : '';
-    return `${reasons.slice(0, 2).join('; ')}${suffix}`;
+    return value.map(stringifyReason).filter(Boolean);
   }
 
   const reason = stringifyReason(value);
-  return reason || 'No decision reason reported.';
+  return reason ? [reason] : [];
 }
 
 export default function AlertHistoryPanel({ alerts, error }) {
@@ -63,8 +58,8 @@ export default function AlertHistoryPanel({ alerts, error }) {
     <section className="alert-history" aria-label="Alert history">
       <div className="alert-history__header">
         <div>
-          <p className="section-kicker">Recent Alerts</p>
-          <h3 className="alert-history__title">Alert History</h3>
+          <p className="section-kicker">Latest Alerts</p>
+          <h3 className="alert-history__title">Latest 5 Alerts</h3>
         </div>
         <span className="alert-history__count">{items.length}</span>
       </div>
@@ -75,29 +70,42 @@ export default function AlertHistoryPanel({ alerts, error }) {
         <p className="alert-history__empty">No WATCH, WARNING, or CRITICAL readings found in backend history.</p>
       ) : (
         <div className="alert-history__list">
-          {items.map((alert) => (
-            <article className="alert-history__item" key={alert.id ?? `${alert.device_id}-${alert.timestamp}`}>
-              <div className="alert-history__item-header">
-                <div>
-                  <h4>{alert.device_id || '--'}</h4>
-                  <p>{alert.machine_name || 'Unknown machine'}</p>
+          {items.map((alert) => {
+            const reasons = normalizeReasons(alert.decision_reason);
+            const mainReason = reasons[0] || 'No decision reason reported.';
+            const extraReasons = reasons.slice(1);
+
+            return (
+              <article className="alert-history__item" key={alert.id ?? `${alert.device_id}-${alert.timestamp}`}>
+                <div className="alert-history__item-header">
+                  <div>
+                    <h4>{alert.device_id || '--'}</h4>
+                    <p>{alert.machine_name || 'Unknown machine'}</p>
+                  </div>
+                  <span className={`alert-history__status ${statusClass(alert.status)}`}>
+                    {normalizeStatus(alert.status)}
+                  </span>
                 </div>
-                <span className={`alert-history__status ${statusClass(alert.status)}`}>
-                  {normalizeStatus(alert.status)}
-                </span>
-              </div>
 
-              <div className="alert-history__meta">
-                <span>{formatTimestamp(alert.timestamp)}</span>
-                <span>Score {formatScore(alert.anomaly_score)}</span>
-              </div>
+                <div className="alert-history__meta">
+                  <span>{formatTimestamp(alert.timestamp)}</span>
+                  <span>Score {formatScore(alert.anomaly_score)}</span>
+                </div>
 
-              <p className="alert-history__reason">{summarizeReasons(alert.decision_reason)}</p>
-              {alert.predictive_insight?.issue_summary && (
-                <p className="alert-history__insight">{alert.predictive_insight.issue_summary}</p>
-              )}
-            </article>
-          ))}
+                <p className="alert-history__reason">{mainReason}</p>
+                {extraReasons.length > 0 && (
+                  <details className="alert-history__details">
+                    <summary>{extraReasons.length} more reason{extraReasons.length === 1 ? '' : 's'}</summary>
+                    <ul>
+                      {extraReasons.map((reason, index) => (
+                        <li key={`${reason}-${index}`}>{reason}</li>
+                      ))}
+                    </ul>
+                  </details>
+                )}
+              </article>
+            );
+          })}
         </div>
       )}
     </section>

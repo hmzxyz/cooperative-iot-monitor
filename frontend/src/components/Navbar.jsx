@@ -19,7 +19,7 @@ function normalizedRole(role) {
   return role === 'admin' ? 'admin' : 'technician';
 }
 
-export default function Navbar({ connectionLabel, connectionState, onOpenUserMgmt }) {
+export default function Navbar({ onOpenUserMgmt }) {
   const { username, role, logout } = useAuth();
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef(null);
@@ -37,10 +37,6 @@ export default function Navbar({ connectionLabel, connectionState, onOpenUserMgm
     return () => document.removeEventListener('mousedown', handler);
   }, [menuOpen]);
 
-  const connectionClass = connectionState === 'live'
-    ? 'navbar__conn-badge--live'
-    : 'navbar__conn-badge--off';
-
   return (
     <nav className="app-navbar">
       <div className="app-navbar__inner">
@@ -48,14 +44,6 @@ export default function Navbar({ connectionLabel, connectionState, onOpenUserMgm
         <div className="navbar__brand">
           <span className="navbar__brand-icon" aria-hidden="true">⚡</span>
           <span className="navbar__brand-name">IoT Cooperative Monitor</span>
-        </div>
-
-        {/* Connection status */}
-        <div className="navbar__center">
-          <span className={`navbar__conn-badge ${connectionClass}`}>
-            <span className="navbar__conn-dot" />
-            {connectionLabel}
-          </span>
         </div>
 
         {/* Avatar / user menu */}

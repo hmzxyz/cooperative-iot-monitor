@@ -1,5 +1,28 @@
 function normalizeList(value) {
-  return Array.isArray(value) ? value.filter((item) => typeof item === 'string' && item.trim()) : [];
+  return Array.isArray(value) ? value.filter((item) => typeof item === 'string' && item.trim()).map(cleanDiagnosticText) : [];
+}
+
+function cleanDiagnosticText(value) {
+  if (typeof value !== 'string') return '';
+  return value
+    .replaceAll('predictive maintenance', 'diagnostic maintenance')
+    .replaceAll('Predictive maintenance', 'Diagnostic maintenance')
+    .replace('may become risky because', 'has diagnostic attention because')
+    .replace('may become risky based on', 'requires review based on')
+    .trim();
+}
+
+function normalizeReasons(value) {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+  return value
+    .map((reason) => {
+      if (typeof reason === 'string') return reason.trim();
+      if (reason == null) return '';
+      return JSON.stringify(reason);
+    })
+    .filter(Boolean);
 }
 
 function severityClass(value) {
@@ -7,38 +30,90 @@ function severityClass(value) {
     return 'predictive-insight__severity--waiting';
   }
   const normalized = typeof value === 'string' ? value.trim().toLowerCase() : 'normal';
+  if (normalized === 'running') {
+    return 'predictive-insight__severity--normal';
+  }
   if (['normal', 'watch', 'warning', 'critical'].includes(normalized)) {
     return `predictive-insight__severity--${normalized}`;
   }
   return 'predictive-insight__severity--waiting';
 }
 
-export default function PredictiveInsightPanel({ insight }) {
+function formatStatus(value) {
+  if (!value || typeof value !== 'string') return 'waiting';
+  return value.trim().toUpperCase();
+}
+
+function formatScore(value) {
+  const numeric = Number(value);
+  return Number.isFinite(numeric) ? numeric.toFixed(2) : '--';
+}
+
+function formatTimestamp(value) {
+  if (!value) {
+    return '--';
+  }
+  const parsed = new Date(value);
+  return Number.isNaN(parsed.getTime()) ? String(value) : parsed.toLocaleString();
+}
+
+export default function PredictiveInsightPanel({ deviceId, insight, reading }) {
   const likelyCauses = normalizeList(insight?.likely_causes);
   const recommendedActions = normalizeList(insight?.recommended_actions);
-  const confidence = Number(insight?.confidence);
+  const reasons = normalizeReasons(reading?.decision_reason);
+  const status = reading?.status || insight?.severity;
+  const machineLabel = deviceId || insight?.affected_machine || 'Waiting for backend insight';
 
   return (
-    <section className="predictive-insight" aria-label="Predictive maintenance insight">
+    <section className="predictive-insight" aria-label="Diagnostic Panel">
       <div className="predictive-insight__header">
         <div>
-          <p className="section-kicker">Predictive Maintenance Insight</p>
+          <p className="section-kicker">Diagnostic Panel</p>
           <h3 className="predictive-insight__title">
-            {insight?.affected_machine || 'Waiting for backend insight'}
+            {machineLabel}
           </h3>
         </div>
-        <span className={`predictive-insight__severity ${severityClass(insight?.severity)}`}>
-          {insight?.severity || 'waiting'}
+        <span className={`predictive-insight__severity ${severityClass(status)}`}>
+          {formatStatus(status)}
         </span>
       </div>
 
-      {insight ? (
+      {insight || reading ? (
         <>
-          <p className="predictive-insight__summary">{insight.issue_summary}</p>
+          {insight?.issue_summary && (
+            <p className="predictive-insight__summary">{cleanDiagnosticText(insight.issue_summary)}</p>
+          )}
 
-          <div className="predictive-insight__confidence">
-            <span>Confidence</span>
-            <strong>{Number.isFinite(confidence) ? `${confidence}%` : '--'}</strong>
+          <div className="predictive-insight__metrics">
+            <div>
+              <span>Current Diagnostic Status</span>
+              <strong>{formatStatus(reading?.status)}</strong>
+            </div>
+            <div>
+              <span>Anomaly Score</span>
+              <strong>{formatScore(reading?.anomaly_score)}</strong>
+            </div>
+            <div>
+              <span>Tick</span>
+              <strong>{reading?.tick ?? '--'}</strong>
+            </div>
+            <div>
+              <span>Timestamp</span>
+              <strong>{formatTimestamp(reading?.timestamp)}</strong>
+            </div>
+          </div>
+
+          <div className="predictive-insight__reasons">
+            <h4>Rule-Based Decision Reasons</h4>
+            {reasons.length > 0 ? (
+              <ul>
+                {reasons.slice(0, 3).map((reason, index) => (
+                  <li key={`${reason}-${index}`}>{reason}</li>
+                ))}
+              </ul>
+            ) : (
+              <p>No decision reason reported.</p>
+            )}
           </div>
 
           <div className="predictive-insight__columns">
@@ -56,7 +131,7 @@ export default function PredictiveInsightPanel({ insight }) {
             </div>
 
             <div>
-              <h4>Recommended Actions</h4>
+              <h4>Recommended Checks</h4>
               {recommendedActions.length > 0 ? (
                 <ul>
                   {recommendedActions.map((action, index) => (
@@ -70,7 +145,7 @@ export default function PredictiveInsightPanel({ insight }) {
           </div>
         </>
       ) : (
-        <p className="predictive-insight__empty">No predictive insight reported by the backend yet.</p>
+        <p className="predictive-insight__empty">No diagnostic panel data reported by the backend yet.</p>
       )}
     </section>
   );

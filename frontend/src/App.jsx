@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import SensorCard from './components/SensorCard.jsx';
 import HistoryChart from './components/HistoryChart.jsx';
-import MachineStatusPanel from './components/MachineStatusPanel.jsx';
 import PredictiveInsightPanel from './components/PredictiveInsightPanel.jsx';
 import AlertHistoryPanel from './components/AlertHistoryPanel.jsx';
 import Navbar from './components/Navbar.jsx';
@@ -13,14 +12,7 @@ import { useLiveReadings } from './hooks/useLiveReadings.js';
 import LoginPage from './pages/LoginPage.jsx';
 
 const RECONCILE_INTERVAL_MS = 60_000;
-const ALERT_HISTORY_LIMIT = 12;
-
-const connectionLabelFor = (state) => {
-  if (state === 'live') return 'Backend live';
-  if (state === 'connecting') return 'Connecting to backend';
-  if (state === 'error') return 'Backend live error';
-  return 'Backend disconnected';
-};
+const ALERT_HISTORY_LIMIT = 5;
 
 const formatSensorValue = (value) => {
   if (!Number.isFinite(value)) {
@@ -124,7 +116,7 @@ function Dashboard() {
     }
   }, [applySensorSnapshot, mergeDevices, selectedDevice]);
 
-  const { connectionState } = useLiveReadings({
+  useLiveReadings({
     token,
     onReadings: handleLiveReadings,
   });
@@ -263,16 +255,11 @@ function Dashboard() {
     [labelContext, selectedMachineType, sensorData]
   );
 
-  const connectionLabel = useMemo(() => connectionLabelFor(connectionState), [connectionState]);
   const lastUpdatedLabel = lastUpdated ? `Updated ${lastUpdated.toLocaleTimeString()}` : 'Waiting for backend data';
 
   return (
     <>
-      <Navbar
-        connectionLabel={connectionLabel}
-        connectionState={connectionState}
-        onOpenUserMgmt={() => setUserMgmtOpen(true)}
-      />
+      <Navbar onOpenUserMgmt={() => setUserMgmtOpen(true)} />
 
       {role === 'admin' && userMgmtOpen && (
         <UserManagementPanel onClose={() => setUserMgmtOpen(false)} />
@@ -315,7 +302,7 @@ function Dashboard() {
                 </div>
               </aside>
 
-              <main className="sensor-section">
+              <main className="dashboard-primary">
                 <div className="sensor-section__header">
                   <div>
                     <p className="section-kicker">Overview</p>
@@ -327,25 +314,31 @@ function Dashboard() {
                     <SensorCard key={key} label={label} value={value} unit={unit} />
                   ))}
                 </div>
-                <MachineStatusPanel deviceId={selectedDevice} reading={selectedMachineReading} />
-                <PredictiveInsightPanel insight={selectedPredictiveInsight} />
-                <AlertHistoryPanel alerts={alertHistory} error={alertHistoryError} />
-              </main>
-            </section>
 
-            <section className="charts-panel">
-              <h2 className="charts-panel__heading">History (last 40 readings)</h2>
-              <div className="charts-grid">
-                {Object.entries(SENSOR_CONFIGS).map(([key, { unit }]) => (
-                  <HistoryChart
-                    key={key}
-                    sensorId={key}
-                    label={getSensorLabel(key, labelContext || selectedMachineType)}
-                    unit={unit}
-                    deviceId={selectedDevice || null}
-                  />
-                ))}
-              </div>
+                <div className="charts-panel">
+                  <h2 className="charts-panel__heading">Historical Charts (last 40 readings)</h2>
+                  <div className="charts-grid">
+                    {Object.entries(SENSOR_CONFIGS).map(([key, { unit }]) => (
+                      <HistoryChart
+                        key={key}
+                        sensorId={key}
+                        label={getSensorLabel(key, labelContext || selectedMachineType)}
+                        unit={unit}
+                        deviceId={selectedDevice || null}
+                      />
+                    ))}
+                  </div>
+                </div>
+              </main>
+
+              <aside className="dashboard-secondary" aria-label="Decision support and recent alerts">
+                <PredictiveInsightPanel
+                  deviceId={selectedDevice}
+                  insight={selectedPredictiveInsight}
+                  reading={selectedMachineReading}
+                />
+                <AlertHistoryPanel alerts={alertHistory} error={alertHistoryError} />
+              </aside>
             </section>
 
             <footer className="footer-note">
