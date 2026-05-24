@@ -81,3 +81,4 @@ simulation/data/simulation_data.json
 
 # Local virtual environments
 iot-ai-system/venv/
+data/
