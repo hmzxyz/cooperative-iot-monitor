@@ -16,10 +16,13 @@ Dockerized industrial IoT monitoring for cooperative production.
 2. Open the dashboard: `http://localhost`
 3. API health check: `http://localhost:8000/health`
 4. MQTT broker ports: TCP `1883`, WebSocket `9001`
+5. For technician credential and anomaly emails, configure the backend SMTP variables for your provider before starting the stack.
 
 ## Data Flow
 
 `Node-RED or simulator -> Mosquitto -> FastAPI -> PostgreSQL -> React dashboard`
+
+Email delivery uses the configured SMTP provider through backend environment variables; no mail catcher container is part of the active Docker runtime.
 
 ## Database Contract
 

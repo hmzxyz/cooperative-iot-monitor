@@ -177,7 +177,7 @@ Status mapping in Node-RED:
 
 Backend predictive insight is rule-derived from persisted status, score, sensors, and decision reasons. It returns likely causes, recommended actions, confidence, and severity.
 
-Email alerts exist. They are triggered after MQTT ingestion for `WARNING` and `CRITICAL` readings only, sent to active non-blocked technicians, with a default cooldown of 300 seconds per device/status. SMTP is configured through env vars; Docker includes Mailpit.
+Email alerts exist. They are triggered after MQTT ingestion for `WARNING` and `CRITICAL` readings only, sent to active non-blocked technicians, with a default cooldown of 300 seconds per device/status. SMTP is configured through backend environment variables and uses the configured SMTP provider; the active Docker runtime does not include a mail catcher service.
 
 Supporting files: `simulation/flow.json`, `backend/app/services/predictive_insights.py`, `backend/app/services/anomaly_email_alerts.py`, `backend/app/utils/email_utils.py`, `docker-compose.yml`.
 
@@ -227,11 +227,6 @@ Supporting files: `simulation/flow.json`, `simulation/README.md`, `simulation/se
 - Volume: `postgres_data`.
 - Healthcheck with `pg_isready`.
 
-`mailpit`
-
-- Purpose: local SMTP catcher for development emails.
-- Ports: `1025:1025`, `8025:8025`.
-
 `nodered`
 
 - Purpose: Node-RED simulation engine.
@@ -244,8 +239,8 @@ Supporting files: `simulation/flow.json`, `simulation/README.md`, `simulation/se
 
 - Purpose: FastAPI API, MQTT subscriber, persistence, WebSocket, auth, email alert dispatch.
 - Port: `8000:8000`.
-- Env: `DATABASE_URL`, `MQTT_BROKER_HOST`, `MQTT_BROKER_PORT`, `MQTT_TOPIC`, `JWT_SECRET_KEY`, `SEED_SUPERUSER_*`, SMTP vars.
-- Depends on Postgres health, Mosquitto, Mailpit.
+- Env: `DATABASE_URL`, `MQTT_BROKER_HOST`, `MQTT_BROKER_PORT`, `MQTT_TOPIC`, `JWT_SECRET_KEY`, `SEED_SUPERUSER_*`, SMTP vars, `PREDICTIVE_ALERT_COOLDOWN_SECONDS`.
+- Depends on Postgres health and Mosquitto.
 
 `frontend`
 
@@ -347,7 +342,7 @@ Docs with stale claims include parts of `docs/implementation_gap_analysis.md`, `
 
 Use this truth statement:
 
-> The implemented prototype is a Dockerized Industry 4.0 monitoring platform where a Node-RED simulator generates telemetry for Hopper, Mixer, and Conveyor machines, publishes bundled JSON readings to Mosquitto on `cooperative/device/{device_id}/telemetry`, and a FastAPI backend subscribes to MQTT, validates readings, persists them in PostgreSQL, broadcasts live updates through `/ws/live`, and exposes authenticated REST APIs for current values, history, alerts, diagnostic guidance, authentication, and admin technician management. The human actors are Administrator and Technician. Anomaly detection is threshold/rule/scoring based, not ML based. The React dashboard consumes FastAPI REST and backend WebSocket data, not browser MQTT. The system is a functional prototype with simulated machines and email alert support through SMTP/Mailpit; real ESP32 deployment and ML training remain future or archived work.
+> The implemented prototype is a Dockerized Industry 4.0 monitoring platform where a Node-RED simulator generates telemetry for Hopper, Mixer, and Conveyor machines, publishes bundled JSON readings to Mosquitto on `cooperative/device/{device_id}/telemetry`, and a FastAPI backend subscribes to MQTT, validates readings, persists them in PostgreSQL, broadcasts live updates through `/ws/live`, and exposes authenticated REST APIs for current values, history, alerts, diagnostic guidance, authentication, and admin technician management. The human actors are Administrator and Technician. Anomaly detection is threshold/rule/scoring based, not ML based. The React dashboard consumes FastAPI REST and backend WebSocket data, not browser MQTT. The system is a functional prototype with simulated machines and email alert support through the configured SMTP provider; real ESP32 deployment and ML training remain future or archived work.
 
 ## 13. FILES THAT SUPPORT YOUR FINDINGS
 

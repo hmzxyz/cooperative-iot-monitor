@@ -54,13 +54,16 @@ def send_email_sync(to_addr: str, subject: str, body_text: str) -> None:
     """
     Send a plain-text email synchronously using SMTP env vars.
     """
-    host = os.getenv("SMTP_HOST", "localhost")
-    port = int(os.getenv("SMTP_PORT", "1025"))
+    host = os.getenv("SMTP_HOST", "").strip()
+    if not host:
+        raise RuntimeError("SMTP_HOST is not configured")
+
+    port = int(os.getenv("SMTP_PORT", "587"))
     user = os.getenv("SMTP_USER", "")
     password = os.getenv("SMTP_PASSWORD", "")
     use_tls = os.getenv("SMTP_TLS", "false").lower() == "true"
     sender_name = os.getenv("SMTP_SENDER_NAME", "CoopIoT Monitor")
-    sender_addr = os.getenv("SMTP_SENDER_ADDR", user)
+    sender_addr = os.getenv("SMTP_SENDER_ADDR", user or "no-reply@example.com")
 
     msg = MIMEText(body_text, "plain", "utf-8")
     msg["Subject"] = subject

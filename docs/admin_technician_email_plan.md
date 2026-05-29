@@ -64,13 +64,14 @@ There is no separate `backend/app/config.py`, settings module, `backend/app/mode
 
 Supported SMTP environment variables are:
 
-- `SMTP_HOST`, default `localhost`
-- `SMTP_PORT`, default `1025`
+- `SMTP_HOST`, required for email delivery
+- `SMTP_PORT`, default `587`
 - `SMTP_USER`, default empty
 - `SMTP_PASSWORD`, default empty
 - `SMTP_TLS`, default `false`
 - `SMTP_SENDER_NAME`, default `CoopIoT Monitor`
-- `SMTP_SENDER_ADDR`, default `SMTP_USER`
+- `SMTP_SENDER_ADDR`, default `SMTP_USER` or a placeholder sender address
+- `PREDICTIVE_ALERT_COOLDOWN_SECONDS`, default `300` for anomaly alert cooldown
 
 These are present in `backend/env.example` and passed into the `backend` service in `docker-compose.yml`.
 
@@ -78,9 +79,9 @@ The current SMTP helper supports STARTTLS via `SMTP_TLS=true`. It does not curre
 
 ## Docker Compose
 
-`docker-compose.yml` does not currently define MailHog or Mailpit.
+`docker-compose.yml` does not define MailHog or Mailpit as active runtime services.
 
-The backend service defaults `SMTP_HOST` to `localhost` and `SMTP_PORT` to `1025`. Inside the backend container, `localhost` means the backend container itself, so this default will not reach a MailHog/Mailpit process running on the host unless the host is exposed through a reachable hostname/address. If MailHog/Mailpit is later added as a Compose service, `SMTP_HOST` should be the service name, for example `mailhog` or `mailpit`.
+The backend service receives SMTP settings through environment variables and should point to the configured SMTP provider. Inside the backend container, `localhost` means the backend container itself, so do not use `localhost` unless an SMTP server is actually running in that same container.
 
 ## Changes Needed Next
 
@@ -105,11 +106,8 @@ Exact files to modify:
   - Consider removing the visible password after reliable email delivery is enforced.
 
 - `backend/env.example`
-  - Clarify MailHog/Mailpit host rules for local Python vs Docker.
-  - Clarify Gmail app-password setup.
-
-- `docker-compose.yml`
-  - Later, add MailHog or Mailpit service for local Docker validation. Do not change it in this planning step.
+  - Keep placeholder SMTP provider values only.
+  - Clarify Gmail app-password setup without storing real credentials.
 
 Optional future files if the implementation becomes more structured:
 
@@ -154,14 +152,16 @@ This avoids emailing a usable password and removes the need for the admin to see
 
 ## Validation Plan
 
-### Local MailHog or Mailpit
+### Optional Local Mail Catcher
+
+MailHog or Mailpit can still be used outside the active Docker runtime for isolated local email testing. This is optional and is not part of the active Compose stack.
 
 Local Python backend outside Docker:
 
-1. Start MailHog or Mailpit locally with SMTP on `localhost:1025` and web UI on its usual UI port.
+1. Start a local mail catcher and note its SMTP host, SMTP port, and web UI port.
 2. Set backend env:
-   - `SMTP_HOST=localhost`
-   - `SMTP_PORT=1025`
+   - `SMTP_HOST=<local-mail-catcher-host>`
+   - `SMTP_PORT=<local-mail-catcher-smtp-port>`
    - `SMTP_TLS=false`
    - `SMTP_USER=`
    - `SMTP_PASSWORD=`
@@ -170,17 +170,16 @@ Local Python backend outside Docker:
 3. Start the backend.
 4. Log in as admin.
 5. Create a technician from User Management.
-6. Confirm the backend returns success and the message appears in the MailHog/Mailpit UI.
+6. Confirm the backend returns success and the message appears in the local mail catcher UI.
 7. Confirm the email contains the expected recipient, subject, username, email, and temporary password.
 8. Confirm the technician can log in with the generated temporary password.
 
-Docker backend without modifying Compose:
+Docker backend with an optional local mail catcher:
 
-1. Start MailHog/Mailpit in a way that the backend container can reach.
+1. Start the mail catcher in a way that the backend container can reach.
 2. Set `SMTP_HOST` to a reachable host from inside the backend container.
-   - With a Compose mail service later, use the service name, such as `mailhog` or `mailpit`.
    - With a host-run mail catcher, use a host address reachable from containers.
-3. Keep `SMTP_PORT=1025` and `SMTP_TLS=false`.
+3. Set `SMTP_PORT` to the catcher SMTP port and `SMTP_TLS=false`.
 4. Restart the backend container with those env values.
 5. Repeat the admin technician creation test.
 
@@ -210,10 +209,10 @@ Docker backend without modifying Compose:
 3. The backend generates the password; the admin does not enter it.
 4. Yes. `backend/app/utils/email_utils.py` provides `send_email_sync()`.
 5. Supported SMTP env vars: `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_TLS`, `SMTP_SENDER_NAME`, and `SMTP_SENDER_ADDR`.
-6. No. MailHog/Mailpit is not currently in `docker-compose.yml`.
-7. Credentials are already emailed best-effort. Needed changes are explicit delivery status, real error handling, clearer frontend behavior, SMTP config documentation, and eventually a MailHog/Mailpit Compose service.
+6. No. MailHog/Mailpit is not in the active `docker-compose.yml` runtime.
+7. Credentials are already emailed best-effort. Needed changes are explicit delivery status, real error handling, clearer frontend behavior, and SMTP config documentation.
 8. Short term: keep one-time display as fallback. Safer target: only show "email sent" once delivery is reliable and resend/reset exists.
 9. Risks: long-lived email copies, mailbox compromise, forwarding, visible frontend state, silent delivery failure, and no enforced first-login password change.
 10. Safer alternative: invite link or forced password reset using a short-lived single-use token.
-11. Next files: `backend/app/routers/admin.py`, `backend/app/utils/email_utils.py`, `frontend/src/components/UserManagementPanel.jsx`, `backend/env.example`, and later `docker-compose.yml`.
-12. Validation: use MailHog/Mailpit on SMTP `1025` for local capture; use Gmail `smtp.gmail.com:587` with `SMTP_TLS=true` and an app password for real delivery.
+11. Next files: `backend/app/routers/admin.py`, `backend/app/utils/email_utils.py`, `frontend/src/components/UserManagementPanel.jsx`, and `backend/env.example`.
+12. Validation: use the configured SMTP provider and recipient mailbox; optional local mail catchers may be used outside the active Compose runtime.

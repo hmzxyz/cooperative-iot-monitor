@@ -57,10 +57,10 @@ Node-RED generates canonical telemetry payloads and publishes them to Mosquitto.
 - Does not consume Mosquitto directly in the production data path.
 - Displays live sensor values, historical charts, the Diagnostic Panel, alert history, and admin technician management.
 
-### Mailpit / Gmail SMTP
+### Configured SMTP Provider
 
-- Mailpit is used locally for SMTP testing and inspection.
-- Gmail SMTP can be configured for real email delivery.
+- Email is sent through the SMTP provider configured by backend environment variables.
+- Gmail SMTP or another external SMTP provider can be configured for real email delivery.
 - Email behavior covers technician credential emails and predictive anomaly alert notifications.
 
 ## 3. Current MQTT Topic
@@ -238,7 +238,7 @@ Chapter 5 should validate the implemented runtime with evidence such as:
 - `/ws/live` provides backend live updates.
 - Alert history returns `WATCH`, `WARNING`, and `CRITICAL` events.
 - Predictive insight endpoint returns an insight for selected machines.
-- Predictive alert email workflow can be observed in Mailpit or configured SMTP.
+- Predictive alert email workflow can be observed through the configured SMTP provider and recipient mailbox.
 - Admin can create, update, block/unblock, and delete technicians.
 - Technician can log in and view dashboard workflows.
 - Technician cannot access admin management.
