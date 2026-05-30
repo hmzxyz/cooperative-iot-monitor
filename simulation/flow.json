@@ -79,7 +79,7 @@
         "initialize": "",
         "finalize": "",
         "libs": [],
-        "x": 290,
+        "x": 330,
         "y": 100,
         "wires": [
             [
@@ -99,7 +99,7 @@
         "initialize": "",
         "finalize": "",
         "libs": [],
-        "x": 540,
+        "x": 580,
         "y": 100,
         "wires": [
             [
@@ -122,8 +122,8 @@
         "correl": "",
         "expiry": "",
         "broker": "50840c75a6f16792",
-        "x": 1050,
-        "y": 60,
+        "x": 1170,
+        "y": 100,
         "wires": []
     },
     {
@@ -133,8 +133,8 @@
         "name": "Monitor",
         "active": true,
         "complete": "payload",
-        "x": 800,
-        "y": 240,
+        "x": 900,
+        "y": 220,
         "wires": []
     },
     {
@@ -149,8 +149,8 @@
         "initialize": "",
         "finalize": "",
         "libs": [],
-        "x": 820,
-        "y": 40,
+        "x": 900,
+        "y": 100,
         "wires": [
             [
                 "f5811d3f4c7064ae"
