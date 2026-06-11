@@ -1,148 +1,104 @@
 #include <WiFi.h>
 #include <PubSubClient.h>
-#include <DHT.h>
 #include <ESP32Servo.h>
-#include <math.h>
+#include <DHT.h>
 #include <string.h>
+#include <math.h>
 
 #if __has_include("config_private.h")
 #include "config_private.h"
 #endif
 
-// Put local secrets in config_private.h next to this sketch:
-// #define WIFI_SSID "your-wifi-name"
-// #define WIFI_PASS "your-wifi-password"
-// #define MQTT_HOST "your-laptop-ip-running-docker-mosquitto"
-// config_private.h is ignored by git.
 #ifndef WIFI_SSID
-#define WIFI_SSID "YOUR_WIFI_SSID"
+#define WIFI_SSID "esp32"
 #endif
 
 #ifndef WIFI_PASS
-#define WIFI_PASS "YOUR_WIFI_PASSWORD"
+#define WIFI_PASS "esp32esp32esp32esp32"
 #endif
 
 #ifndef MQTT_HOST
-#define MQTT_HOST "192.168.1.10"
+#define MQTT_HOST "10.132.22.254"
 #endif
 
 #ifndef MQTT_PORT
 #define MQTT_PORT 1883
 #endif
 
+// MQTT contract used by the FastAPI backend.
 const char* DEVICE_ID = "Mixer_01";
 const char* MQTT_TOPIC = "cooperative/device/Mixer_01/telemetry";
 
-#define DHTPIN 4
-#define DHTTYPE DHT21
-#define VIBRATION_PIN 23
-#define CURRENT_PIN 32
-#define SERVO_PIN 18
+// Pins from the physically working standalone sketch.
+const int SERVO_PIN     = 13;
+const int VIBRATION_PIN = 5;
+const int DHT_PIN       = 27;
+const int ACS712_PIN    = 26;
 
-#define CURRENT_SAMPLES 30
-#define ZERO_MV 1650.0f
-#define SENSITIVITY_MV_PER_AMP 185.0f
-#define OVERCURRENT_AMPS 3.5f
+// DHT setup.
+#define DHT_TYPE DHT21
+DHT dht(DHT_PIN, DHT_TYPE);
 
-const bool USE_VIBRATION_SENSOR = false;
-const bool USE_CURRENT_SENSOR = false;
+// Servo object.
+Servo myServo;
 
-const unsigned long SENSOR_MS = 10000;
-const unsigned long PUBLISH_MS = 10000;
-const unsigned long VIBRATION_DEBOUNCE_MS = 700;
+// ACS712 config.
+// ACS712 5A  -> sensitivity = 185 mV/A
+// ACS712 20A -> sensitivity = 100 mV/A
+// ACS712 30A -> sensitivity = 66  mV/A
+const float SENSITIVITY  = 185.0;
+const float ZERO_CURRENT = 2500.0;
+const float ADC_REF      = 3300.0;
+const int   ADC_RES      = 4095;
+
+// Timing from the working sketch plus MQTT publish timing.
+const unsigned long DHT_INTERVAL = 2000;
+const unsigned long ACS_INTERVAL = 1000;
+const unsigned long PUBLISH_INTERVAL = 10000;
+const unsigned long WIFI_RETRY_INTERVAL = 10000;
+const unsigned long MQTT_RETRY_INTERVAL = 5000;
+
+// State tracking from the working sketch.
+bool lastVibState         = HIGH;
+unsigned long lastDHTRead = 0;
+unsigned long lastACSRead = 0;
+
+// Latest values published to the dashboard.
+float latestTemperature = NAN;
+float latestHumidity = NAN;
+float latestCurrent = 0.0;
+unsigned long vibrationEventsTotal = 0;
+unsigned long vibrationEventsWindow = 0;
+int servoAngle = 0;
+unsigned long tickCounter = 1;
+unsigned long lastPublish = 0;
+unsigned long lastWifiAttempt = 0;
+unsigned long lastMqttAttempt = 0;
 
 WiFiClient espClient;
 PubSubClient mqtt(espClient);
-DHT dht(DHTPIN, DHTTYPE);
-Servo mixerServo;
 
-float temperature = NAN;
-float humidity = NAN;
-float currentAmps = 0.0f;
-bool motorRunning = false;
-bool overcurrentFault = false;
-int servoAngle = 90;
-bool lastVibrationState = HIGH;
-int vibrationEventsWindow = 0;
-int vibrationEventsTotal = 0;
-unsigned long tickCounter = 0;
-unsigned long lastSensorRead = 0;
-unsigned long lastPublish = 0;
-unsigned long lastVibrationEventMs = 0;
-
-float readCurrentAmpsRaw() {
-  long sum = 0;
-  for (int i = 0; i < CURRENT_SAMPLES; i++) {
-    sum += analogRead(CURRENT_PIN);
-    delayMicroseconds(300);
-  }
-
-  float adc = (float)sum / CURRENT_SAMPLES;
-  float mv = (adc / 4095.0f) * 3300.0f;
-  float amps = fabsf((mv - ZERO_MV) / SENSITIVITY_MV_PER_AMP);
-  return amps < 0.05f ? 0.0f : amps;
-}
-
-float readCurrentAmps() {
-  if (!USE_CURRENT_SENSOR || !motorRunning) {
-    return 0.0f;
-  }
-  return readCurrentAmpsRaw();
-}
-
-void checkVibration() {
-  if (!USE_VIBRATION_SENSOR) {
-    vibrationEventsWindow = 0;
-    vibrationEventsTotal = 0;
+void connectWifi() {
+  if (WiFi.status() == WL_CONNECTED) {
     return;
   }
 
-  bool state = digitalRead(VIBRATION_PIN);
   unsigned long now = millis();
-  if (lastVibrationState == HIGH && state == LOW && now - lastVibrationEventMs >= VIBRATION_DEBOUNCE_MS) {
-    vibrationEventsWindow++;
-    vibrationEventsTotal++;
-    lastVibrationEventMs = now;
+  if (lastWifiAttempt != 0 && now - lastWifiAttempt < WIFI_RETRY_INTERVAL) {
+    return;
   }
-  lastVibrationState = state;
-}
-
-float vibrationIndicator() {
-  if (!USE_VIBRATION_SENSOR) return 0.2f;
-  if (vibrationEventsWindow == 0) return 0.2f;
-  if (vibrationEventsWindow == 1) return 1.0f;
-  if (vibrationEventsWindow == 2) return 1.8f;
-  return 2.5f;
-}
-
-float anomalyScore(float vibration) {
-  float score = 0.0f;
-  if (!isnan(temperature) && temperature > 35.0f) score += 2.0f;
-  if (vibration > 1.5f) score += 2.0f;
-  if (motorRunning && currentAmps > 1.5f) score += 2.0f;
-  if (overcurrentFault) score += 4.0f;
-  return score;
-}
-
-String statusFromScore(float score) {
-  if (overcurrentFault || score >= 6.0f) return "CRITICAL";
-  if (score >= 3.0f) return "WARNING";
-  if (score > 0.0f) return "WATCH";
-  return "RUNNING";
-}
-
-void connectWifi() {
-  if (WiFi.status() == WL_CONNECTED) return;
+  lastWifiAttempt = now;
 
   Serial.println();
   Serial.print("[WIFI] Connecting to ");
   Serial.println(WIFI_SSID);
+
   WiFi.mode(WIFI_STA);
   WiFi.begin(WIFI_SSID, WIFI_PASS);
 
   unsigned long startedAt = millis();
-  while (WiFi.status() != WL_CONNECTED && millis() - startedAt < 15000) {
-    delay(500);
+  while (WiFi.status() != WL_CONNECTED && millis() - startedAt < 8000) {
+    delay(250);
     Serial.print(".");
   }
   Serial.println();
@@ -151,12 +107,20 @@ void connectWifi() {
     Serial.print("[WIFI] Connected IP=");
     Serial.println(WiFi.localIP());
   } else {
-    Serial.println("[WIFI] Connection failed; telemetry will retry.");
+    Serial.println("[WIFI] Not connected yet; will retry.");
   }
 }
 
 void connectMqtt() {
-  if (WiFi.status() != WL_CONNECTED || mqtt.connected()) return;
+  if (WiFi.status() != WL_CONNECTED || mqtt.connected()) {
+    return;
+  }
+
+  unsigned long now = millis();
+  if (now - lastMqttAttempt < MQTT_RETRY_INTERVAL) {
+    return;
+  }
+  lastMqttAttempt = now;
 
   Serial.print("[MQTT] Connecting to ");
   Serial.print(MQTT_HOST);
@@ -172,181 +136,112 @@ void connectMqtt() {
   }
 }
 
-bool isAngleCommand(const String& cmd) {
-  if (cmd.length() == 0 || cmd.length() > 3) return false;
-  for (size_t i = 0; i < cmd.length(); i++) {
-    if (!isDigit(cmd[i])) return false;
+void serviceNetwork() {
+  connectWifi();
+  connectMqtt();
+  if (mqtt.connected()) {
+    mqtt.loop();
   }
-  int angle = cmd.toInt();
-  return angle >= 0 && angle <= 180;
 }
 
-void printStatus();
-
-void testServo() {
-  Serial.println("[TESTSERVO] Moving to 45");
-  mixerServo.write(45);
-  delay(700);
-  Serial.println("[TESTSERVO] Moving to 135");
-  mixerServo.write(135);
-  delay(700);
-  Serial.println("[TESTSERVO] Moving to 90");
-  mixerServo.write(90);
-  delay(700);
-  servoAngle = 90;
-  Serial.println("[TESTSERVO] Complete. If the servo does not move physically, check 5V, signal GPIO18, and common GND.");
+float vibrationIndicator() {
+  if (vibrationEventsWindow == 0) return 0.2;
+  if (vibrationEventsWindow == 1) return 1.0;
+  if (vibrationEventsWindow == 2) return 1.8;
+  return 2.5;
 }
 
-void handleSerial() {
-  if (!Serial.available()) return;
+float anomalyScore(float vibration) {
+  float score = 0.0;
+  if (!isnan(latestTemperature) && latestTemperature > 35.0) score += 2.0;
+  if (vibration > 1.5) score += 2.0;
+  if (latestCurrent > 1.5) score += 2.0;
+  return score;
+}
 
-  String cmd = Serial.readStringUntil('\n');
-  cmd.trim();
-  if (cmd.length() == 0) return;
+const char* statusFromScore(float score) {
+  if (score >= 6.0) return "CRITICAL";
+  if (score >= 3.0) return "WARNING";
+  if (score > 0.0) return "WATCH";
+  return "RUNNING";
+}
 
-  Serial.print("[COMMAND] ");
-  Serial.println(cmd);
+void formatJsonNumberOrNull(float value, char* buffer, size_t bufferSize, unsigned int decimals) {
+  if (isnan(value)) {
+    strncpy(buffer, "null", bufferSize);
+    buffer[bufferSize - 1] = '\0';
+    return;
+  }
+  dtostrf(value, 0, decimals, buffer);
+}
 
-  if (cmd.equalsIgnoreCase("START")) {
-    motorRunning = true;
-    if (!USE_CURRENT_SENSOR) {
-      overcurrentFault = false;
-      currentAmps = 0.0f;
-    }
-    mixerServo.write(servoAngle);
-    Serial.print("[MOTOR] ON servo_angle=");
-    Serial.println(servoAngle);
-  } else if (cmd.equalsIgnoreCase("STOP")) {
-    motorRunning = false;
-    overcurrentFault = false;
-    currentAmps = 0.0f;
-    servoAngle = 90;
-    mixerServo.write(90);
-    Serial.println("[MOTOR] OFF fault_cleared=true current_amp=0.000");
-  } else if (cmd.equalsIgnoreCase("STATUS")) {
-    printStatus();
-  } else if (cmd.equalsIgnoreCase("TESTSERVO")) {
-    testServo();
-  } else if (cmd.equalsIgnoreCase("RESETVIB")) {
-    vibrationEventsWindow = 0;
-    vibrationEventsTotal = 0;
-    Serial.println("[VIBRATION] Counters reset.");
-  } else if (isAngleCommand(cmd)) {
-    servoAngle = cmd.toInt();
-    mixerServo.write(servoAngle);
-    Serial.print("[SERVO] Angle set to ");
-    Serial.println(servoAngle);
+// Read & print DHT21.
+void readDHT() {
+  float humidity    = dht.readHumidity();
+  float temperature = dht.readTemperature();
+
+  if (isnan(humidity) || isnan(temperature)) {
+    latestHumidity = NAN;
+    latestTemperature = NAN;
+    Serial.println("DHT21 read failed!");
   } else {
-    Serial.println("[ERROR] Use START, STOP, STATUS, TESTSERVO, RESETVIB, or a servo angle from 0 to 180.");
-  }
-}
-
-void printStatus() {
-  float vib = vibrationIndicator();
-  float score = anomalyScore(vib);
-
-  Serial.println();
-  Serial.println("========== ESP32 MIXER STATUS ==========");
-  Serial.print("WiFi: ");
-  Serial.println(WiFi.status() == WL_CONNECTED ? "CONNECTED" : "NOT CONNECTED");
-  Serial.print("MQTT: ");
-  Serial.println(mqtt.connected() ? "CONNECTED" : "NOT CONNECTED");
-  Serial.print("Device: ");
-  Serial.println(DEVICE_ID);
-  Serial.print("Temperature: ");
-  if (isnan(temperature)) Serial.println("Not available");
-  else {
-    Serial.print(temperature, 1);
-    Serial.println(" C");
-  }
-  Serial.print("Humidity: ");
-  if (isnan(humidity)) Serial.println("Not available");
-  else {
-    Serial.print(humidity, 1);
+    latestHumidity = humidity;
+    latestTemperature = temperature;
+    Serial.print("Temp: ");
+    Serial.print(temperature);
+    Serial.print(" C   Humidity: ");
+    Serial.print(humidity);
     Serial.println(" %");
   }
-  Serial.print("Motor: ");
-  Serial.println(motorRunning ? "ON" : "OFF");
-  Serial.print("Current: ");
-  Serial.print(currentAmps, 3);
-  Serial.println(" A");
-  Serial.print("Vibration indicator: ");
-  Serial.println(vib, 2);
-  Serial.print("Vibration events total/window: ");
-  Serial.print(vibrationEventsTotal);
-  Serial.print("/");
-  Serial.println(vibrationEventsWindow);
-  Serial.print("Vibration sensor enabled: ");
-  Serial.println(USE_VIBRATION_SENSOR ? "YES" : "NO");
-  Serial.print("Current sensor enabled: ");
-  Serial.println(USE_CURRENT_SENSOR ? "YES" : "NO");
-  Serial.print("Servo angle: ");
-  Serial.println(servoAngle);
-  Serial.print("Overcurrent fault: ");
-  Serial.println(overcurrentFault ? "YES" : "NO");
-  Serial.print("Status: ");
-  Serial.println(statusFromScore(score));
-  Serial.print("Anomaly score: ");
-  Serial.println(score, 2);
-  Serial.println("========================================");
 }
 
-void readSensors() {
-  temperature = dht.readTemperature();
-  humidity = dht.readHumidity();
-  currentAmps = readCurrentAmps();
-
-  if (!motorRunning) {
-    currentAmps = 0.0f;
-    overcurrentFault = false;
-  } else if (!USE_CURRENT_SENSOR) {
-    currentAmps = 0.0f;
-    overcurrentFault = false;
-  } else if (currentAmps > OVERCURRENT_AMPS) {
-    mixerServo.write(90);
-    if (!overcurrentFault) {
-      Serial.print("[FAULT] Overcurrent detected current_amp=");
-      Serial.print(currentAmps, 3);
-      Serial.println(" servo_safe_angle=90");
-    }
-    overcurrentFault = true;
-  } else {
-    overcurrentFault = false;
+// Read & print ACS712.
+void readCurrent() {
+  long sum = 0;
+  for (int i = 0; i < 500; i++) {
+    sum += analogRead(ACS712_PIN);
+    delayMicroseconds(100);
   }
+  float avgADC    = sum / 500.0;
+  float voltage   = (avgADC / ADC_RES) * ADC_REF;
+  float current   = (voltage - ZERO_CURRENT) / SENSITIVITY;
 
-  Serial.print("[SENSORS] T=");
-  if (isnan(temperature)) Serial.print("NA");
-  else Serial.print(temperature, 1);
-  Serial.print("C H=");
-  if (isnan(humidity)) Serial.print("NA");
-  else Serial.print(humidity, 1);
-  Serial.print("% I=");
-  Serial.print(currentAmps, 3);
-  Serial.print("A Vib=");
-  Serial.print(vibrationIndicator(), 2);
-  Serial.print(" VibEvents=");
-  Serial.print(vibrationEventsWindow);
-  Serial.print("/");
-  Serial.print(vibrationEventsTotal);
-  Serial.print(" Motor=");
-  Serial.print(motorRunning ? "ON" : "OFF");
-  Serial.print(" MQTT=");
-  Serial.println(mqtt.connected() ? "OK" : "NO");
+  latestCurrent = fabsf(current);
+
+  Serial.print("Current: ");
+  Serial.print(current, 3);
+  Serial.print(" A   Dashboard current_abs: ");
+  Serial.print(latestCurrent, 3);
+  Serial.println(" A");
 }
 
-void publishTelemetry() {
-  float vib = vibrationIndicator();
-  float score = anomalyScore(vib);
-  String status = statusFromScore(score);
+// Check vibration sensor.
+void checkVibration() {
+  bool vibState = digitalRead(VIBRATION_PIN);
+  if (vibState == LOW && lastVibState == HIGH) {
+    vibrationEventsTotal++;
+    vibrationEventsWindow++;
+  }
+  lastVibState = vibState;
+}
 
-  char tempText[16];
+void maybePublishTelemetry() {
+  unsigned long now = millis();
+  if (now - lastPublish < PUBLISH_INTERVAL) {
+    return;
+  }
+  lastPublish = now;
+
+  char temperatureText[16];
   char humidityText[16];
-  if (isnan(temperature)) strcpy(tempText, "null");
-  else dtostrf(temperature, 0, 1, tempText);
-  if (isnan(humidity)) strcpy(humidityText, "null");
-  else dtostrf(humidity, 0, 1, humidityText);
+  formatJsonNumberOrNull(latestTemperature, temperatureText, sizeof(temperatureText), 1);
+  formatJsonNumberOrNull(latestHumidity, humidityText, sizeof(humidityText), 1);
 
-  char payload[1100];
+  float vibration = vibrationIndicator();
+  float score = anomalyScore(vibration);
+  const char* status = statusFromScore(score);
+
+  char payload[1200];
   snprintf(
     payload,
     sizeof(payload),
@@ -366,27 +261,25 @@ void publishTelemetry() {
       "},"
       "\"hardware\":{"
         "\"humidity\":%s,"
-        "\"motor_running\":%s,"
+        "\"motor_running\":true,"
         "\"servo_angle\":%d,"
-        "\"vibration_events_total\":%d,"
-        "\"vibration_events_window\":%d,"
-        "\"overcurrent_fault\":%s"
+        "\"vibration_events_total\":%lu,"
+        "\"vibration_events_window\":%lu,"
+        "\"overcurrent_fault\":false"
       "},"
       "\"decision_reason\":[\"Hardware telemetry from ESP32 mixer prototype\"]"
     "}",
     DEVICE_ID,
     tickCounter,
-    status.c_str(),
+    status,
     score,
-    tempText,
-    vib,
-    currentAmps,
+    temperatureText,
+    vibration,
+    latestCurrent,
     humidityText,
-    motorRunning ? "true" : "false",
     servoAngle,
     vibrationEventsTotal,
-    vibrationEventsWindow,
-    overcurrentFault ? "true" : "false"
+    vibrationEventsWindow
   );
 
   Serial.println();
@@ -408,48 +301,130 @@ void publishTelemetry() {
   tickCounter++;
 }
 
-void setup() {
-  Serial.begin(115200);
-  delay(800);
+void handleSerial() {
+  if (!Serial.available()) {
+    return;
+  }
 
-  Serial.println();
-  Serial.println("========================================");
-  Serial.println(" ESP32 MIXER_01 HARDWARE TELEMETRY");
-  Serial.println(" Commands: START | STOP | STATUS | TESTSERVO | RESETVIB | 0-180");
-  Serial.println(" Topic: cooperative/device/Mixer_01/telemetry");
-  Serial.println("========================================");
+  String cmd = Serial.readStringUntil('\n');
+  cmd.trim();
+  if (cmd.length() == 0) {
+    return;
+  }
 
-  pinMode(VIBRATION_PIN, INPUT_PULLUP);
-  dht.begin();
-  mixerServo.setPeriodHertz(50);
-  mixerServo.attach(SERVO_PIN, 500, 2400);
-  mixerServo.write(90);
-  lastVibrationState = USE_VIBRATION_SENSOR ? digitalRead(VIBRATION_PIN) : HIGH;
-
-  connectWifi();
-  mqtt.setServer(MQTT_HOST, MQTT_PORT);
-  mqtt.setBufferSize(1200);
-  connectMqtt();
-  readSensors();
-  printStatus();
+  if (cmd.equalsIgnoreCase("STATUS")) {
+    Serial.println();
+    Serial.println("========== ESP32 MIXER STATUS ==========");
+    Serial.print("WiFi: ");
+    Serial.println(WiFi.status() == WL_CONNECTED ? "CONNECTED" : "NOT CONNECTED");
+    Serial.print("MQTT: ");
+    Serial.println(mqtt.connected() ? "CONNECTED" : "NOT CONNECTED");
+    Serial.print("Device: ");
+    Serial.println(DEVICE_ID);
+    Serial.print("Servo angle: ");
+    Serial.println(servoAngle);
+    Serial.print("Temperature: ");
+    if (isnan(latestTemperature)) Serial.println("Not available");
+    else {
+      Serial.print(latestTemperature, 1);
+      Serial.println(" C");
+    }
+    Serial.print("Humidity: ");
+    if (isnan(latestHumidity)) Serial.println("Not available");
+    else {
+      Serial.print(latestHumidity, 1);
+      Serial.println(" %");
+    }
+    Serial.print("Current abs: ");
+    Serial.print(latestCurrent, 3);
+    Serial.println(" A");
+    Serial.print("Vibration events total/window: ");
+    Serial.print(vibrationEventsTotal);
+    Serial.print("/");
+    Serial.println(vibrationEventsWindow);
+    Serial.print("Vibration indicator: ");
+    Serial.println(vibrationIndicator(), 2);
+    Serial.println("========================================");
+  }
 }
 
+void serviceDelay(unsigned long delayMs) {
+  unsigned long startedAt = millis();
+  while (millis() - startedAt < delayMs) {
+    serviceNetwork();
+    maybePublishTelemetry();
+    handleSerial();
+    delay(10);
+  }
+}
+
+// Setup.
+void setup() {
+  Serial.begin(115200);
+
+  pinMode(VIBRATION_PIN, INPUT);
+  pinMode(ACS712_PIN, INPUT);
+
+  dht.begin();
+
+  ESP32PWM::allocateTimer(0);
+  myServo.setPeriodHertz(50);
+  myServo.attach(SERVO_PIN, 500, 2400);
+
+  mqtt.setServer(MQTT_HOST, MQTT_PORT);
+  mqtt.setBufferSize(1200);
+
+  Serial.println("System ready.");
+  Serial.print("MQTT topic: ");
+  Serial.println(MQTT_TOPIC);
+  Serial.println("Servo sweep is active by default.");
+
+  connectWifi();
+  connectMqtt();
+}
+
+// Main loop.
 void loop() {
-  checkVibration();
-  handleSerial();
-
-  if (WiFi.status() != WL_CONNECTED) connectWifi();
-  if (!mqtt.connected()) connectMqtt();
-  mqtt.loop();
-
   unsigned long now = millis();
-  if (now - lastSensorRead >= SENSOR_MS) {
-    lastSensorRead = now;
-    readSensors();
+
+  serviceNetwork();
+  handleSerial();
+  maybePublishTelemetry();
+
+  if (now - lastDHTRead >= DHT_INTERVAL) {
+    lastDHTRead = now;
+    readDHT();
   }
 
-  if (now - lastPublish >= PUBLISH_MS) {
-    lastPublish = now;
-    publishTelemetry();
+  if (now - lastACSRead >= ACS_INTERVAL) {
+    lastACSRead = now;
+    readCurrent();
   }
+
+  for (int angle = 0; angle <= 180; angle++) {
+    servoAngle = angle;
+    myServo.write(angle);
+    checkVibration();
+    serviceNetwork();
+    handleSerial();
+    maybePublishTelemetry();
+
+    unsigned long now2 = millis();
+
+    if (now2 - lastDHTRead >= DHT_INTERVAL) {
+      lastDHTRead = now2;
+      readDHT();
+    }
+
+    if (now2 - lastACSRead >= ACS_INTERVAL) {
+      lastACSRead = now2;
+      readCurrent();
+    }
+
+    delay(15);
+  }
+
+  servoAngle = 0;
+  myServo.write(0);
+  serviceDelay(1000);
 }

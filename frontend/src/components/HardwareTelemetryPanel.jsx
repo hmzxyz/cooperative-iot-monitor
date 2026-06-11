@@ -23,21 +23,30 @@ function formatTimestamp(value) {
   return Number.isNaN(parsed.getTime()) ? String(value) : parsed.toLocaleString();
 }
 
-export default function HardwareTelemetryPanel({ reading, waiting }) {
+export default function HardwareTelemetryPanel({ reading, waiting, offline = false, lastHardwareReading = null }) {
   const hardware = reading?.hardware || reading?.payload?.hardware || {};
   const sensors = reading?.sensors || {};
+  const lastHardwareTimestamp = lastHardwareReading?.timestamp || lastHardwareReading?.payload?.timestamp;
 
   return (
-    <section className="hardware-telemetry" aria-label="Hardware telemetry">
+    <section className={`hardware-telemetry${offline ? ' hardware-telemetry--offline' : ''}`} aria-label="Hardware telemetry">
       <div className="hardware-telemetry__header">
         <div>
           <p className="section-kicker">ESP32 Prototype</p>
-          <h3 className="hardware-telemetry__title">Hardware Telemetry</h3>
+          <h3 className="hardware-telemetry__title">{offline ? 'Hardware Offline' : 'Hardware Telemetry'}</h3>
         </div>
-        <span className="hardware-telemetry__badge">{reading ? 'ACTIVE' : 'WAITING'}</span>
+        <span className={`hardware-telemetry__badge${offline ? ' hardware-telemetry__badge--offline' : ''}`}>
+          {offline ? 'OFFLINE' : reading ? 'ACTIVE' : 'WAITING'}
+        </span>
       </div>
 
-      {waiting && !reading ? (
+      {offline ? (
+        <div className="hardware-telemetry__offline">
+          <p>No fresh ESP32 telemetry received.</p>
+          <p>Last hardware message: {formatTimestamp(lastHardwareTimestamp)}</p>
+          <p>Waiting on topic: cooperative/device/Mixer_01/telemetry</p>
+        </div>
+      ) : waiting && !reading ? (
         <p className="hardware-telemetry__empty">
           Waiting for ESP32 hardware telemetry on cooperative/device/Mixer_01/telemetry
         </p>

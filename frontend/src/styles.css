@@ -703,6 +703,18 @@ input {
   line-height: 1.5;
 }
 
+.mode-empty--fallback {
+  display: grid;
+  gap: 5px;
+  background: rgba(245, 158, 11, 0.13);
+  border-color: rgba(245, 158, 11, 0.36);
+  color: #fde68a;
+}
+
+.mode-empty--fallback strong {
+  color: #fff7ed;
+}
+
 .source-pill {
   display: inline-flex;
   align-items: center;
@@ -717,6 +729,12 @@ input {
   text-transform: uppercase;
   letter-spacing: 0.08em;
   white-space: nowrap;
+}
+
+.source-pill--fallback {
+  background: rgba(245, 158, 11, 0.18);
+  border-color: rgba(245, 158, 11, 0.44);
+  color: #fed7aa;
 }
 
 .machine-card {
@@ -1113,6 +1131,10 @@ input {
   border: 1px solid rgba(148, 163, 184, 0.08);
 }
 
+.hardware-telemetry--offline {
+  border-color: rgba(245, 158, 11, 0.28);
+}
+
 .hardware-telemetry__header {
   display: flex;
   justify-content: space-between;
@@ -1141,6 +1163,24 @@ input {
   font-weight: 800;
   text-transform: uppercase;
   letter-spacing: 0.08em;
+}
+
+.hardware-telemetry__badge--offline {
+  background: rgba(245, 158, 11, 0.16);
+  color: #fed7aa;
+  border-color: rgba(245, 158, 11, 0.34);
+}
+
+.hardware-telemetry__offline {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  color: #cbd5e1;
+  line-height: 1.5;
+}
+
+.hardware-telemetry__offline p {
+  margin: 0;
 }
 
 .hardware-telemetry__grid {
@@ -1688,6 +1728,36 @@ input {
   background: rgba(13, 148, 136, 0.16);
   border-color: rgba(13, 116, 128, 0.62);
   color: #0f5961;
+}
+
+:root[data-theme="light"] .source-pill--fallback {
+  background: rgba(180, 83, 9, 0.18);
+  border-color: rgba(180, 83, 9, 0.62);
+  color: #7c2d12;
+}
+
+:root[data-theme="light"] .mode-empty--fallback {
+  background: rgba(251, 191, 36, 0.18);
+  border-color: rgba(180, 83, 9, 0.44);
+  color: #7c2d12;
+}
+
+:root[data-theme="light"] .mode-empty--fallback strong {
+  color: #7c2d12;
+}
+
+:root[data-theme="light"] .hardware-telemetry--offline {
+  border-color: rgba(180, 83, 9, 0.36);
+}
+
+:root[data-theme="light"] .hardware-telemetry__badge--offline {
+  background: rgba(180, 83, 9, 0.16);
+  border-color: rgba(180, 83, 9, 0.44);
+  color: #7c2d12;
+}
+
+:root[data-theme="light"] .hardware-telemetry__offline {
+  color: #334155;
 }
 
 :root[data-theme="light"] .sensor-card__header,

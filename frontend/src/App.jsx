@@ -19,6 +19,9 @@ const ALERT_HISTORY_LIMIT = 5;
 const SOURCE_MODE_STORAGE_KEY = 'telemetry_source_mode';
 const THEME_STORAGE_KEY = 'dashboard_theme';
 const HARDWARE_DEVICE_ID = 'Mixer_01';
+const HARDWARE_STALE_AFTER_MS = 25_000;
+const HARDWARE_FRESHNESS_TICK_MS = 1_000;
+const HARDWARE_HEALTH_POLL_MS = 5_000;
 const SIMULATION_DEVICE_IDS = ['Hopper_01', 'Mixer_01', 'Conveyor_01'];
 const SOURCE_MODES = new Set(['simulation', 'hardware']);
 const THEMES = new Set(['dark', 'light']);
@@ -64,10 +67,36 @@ const readingMatchesMode = (reading, mode) => {
   return true;
 };
 
+function parseBackendTimestamp(value) {
+  if (!value) return null;
+  if (value instanceof Date) return value;
+
+  const raw = String(value).trim();
+  if (!raw) return null;
+
+  const hasExplicitTimezone = /[zZ]|[+-]\d{2}:?\d{2}$/.test(raw);
+  const isoCandidate = raw.includes('T') ? raw : raw.replace(' ', 'T');
+  const normalized = hasExplicitTimezone ? isoCandidate : `${isoCandidate}Z`;
+
+  const parsed = new Date(normalized);
+  if (!Number.isNaN(parsed.getTime())) return parsed;
+
+  const fallback = new Date(isoCandidate);
+  return Number.isNaN(fallback.getTime()) ? null : fallback;
+}
+
+function getReadingAgeMs(reading) {
+  const rawTimestamp = reading?.timestamp || reading?.payload?.timestamp || reading?.created_at;
+  const parsed = parseBackendTimestamp(rawTimestamp);
+  if (!parsed) return Infinity;
+
+  return Date.now() - parsed.getTime();
+}
+
 const isNewerReading = (candidate, current) => {
   if (!current) return true;
-  const candidateTime = candidate?.timestamp ? new Date(candidate.timestamp).getTime() : 0;
-  const currentTime = current?.timestamp ? new Date(current.timestamp).getTime() : 0;
+  const candidateTime = parseBackendTimestamp(candidate?.timestamp || candidate?.payload?.timestamp)?.getTime() || 0;
+  const currentTime = parseBackendTimestamp(current?.timestamp || current?.payload?.timestamp)?.getTime() || 0;
   if (candidateTime !== currentTime) return candidateTime > currentTime;
   return Number(candidate?.id || 0) >= Number(current?.id || 0);
 };
@@ -85,6 +114,15 @@ function Dashboard({ theme, onToggleTheme }) {
   const [devices, setDevices] = useState([]);
   const [selectedDevice, setSelectedDevice] = useState('');
   const [devicesError, setDevicesError] = useState('');
+  const [latestHardwareReading, setLatestHardwareReading] = useState(null);
+  const [freshnessTick, setFreshnessTick] = useState(Date.now());
+
+  const hardwareAgeMs = freshnessTick ? getReadingAgeMs(latestHardwareReading) : Infinity;
+  const hardwareFresh = Boolean(latestHardwareReading) && hardwareAgeMs <= HARDWARE_STALE_AFTER_MS;
+  const fallbackActive = sourceMode === 'hardware' && !hardwareFresh;
+  const effectiveSource = fallbackActive ? 'simulation' : sourceMode;
+  const effectiveSourceParam = sourceParamForMode(effectiveSource);
+  const selectedDeviceForMode = effectiveSource === 'hardware' ? HARDWARE_DEVICE_ID : selectedDevice;
 
   const mergeDevices = useCallback((ids) => {
     const cleaned = ids.filter((id) => typeof id === 'string' && id.trim());
@@ -117,14 +155,27 @@ function Dashboard({ theme, onToggleTheme }) {
       return { ...prev, ...nextValues };
     });
 
-    const parsed = timestamp ? new Date(timestamp) : new Date();
-    setLastUpdated(Number.isNaN(parsed.getTime()) ? new Date() : parsed);
+    const parsed = parseBackendTimestamp(timestamp) || new Date();
+    setLastUpdated(parsed);
   }, []);
 
   const handleLiveReadings = useCallback((readings) => {
-    const acceptedReadings = readings
+    const validReadings = readings
       .filter((reading) => reading?.device_id && reading?.sensors && typeof reading.sensors === 'object')
-      .filter((reading) => readingMatchesMode(reading, sourceMode));
+      .filter((reading) => reading?.device_id);
+
+    const hardwareReadings = validReadings.filter(
+      (reading) => normalizeReadingSource(reading) === 'hardware' && reading.device_id === HARDWARE_DEVICE_ID
+    );
+    if (hardwareReadings.length > 0) {
+      setLatestHardwareReading((current) => {
+        return hardwareReadings.reduce((latest, reading) => (
+          isNewerReading(reading, latest) ? reading : latest
+        ), current);
+      });
+    }
+
+    const acceptedReadings = validReadings.filter((reading) => readingMatchesMode(reading, effectiveSource));
 
     if (acceptedReadings.length === 0) {
       return;
@@ -151,8 +202,8 @@ function Dashboard({ theme, onToggleTheme }) {
       return next;
     });
 
-    const activeDevice = sourceMode === 'hardware' ? HARDWARE_DEVICE_ID : selectedDevice || acceptedReadings[0].device_id;
-    if (!selectedDevice || (sourceMode === 'hardware' && selectedDevice !== HARDWARE_DEVICE_ID)) {
+    const activeDevice = effectiveSource === 'hardware' ? HARDWARE_DEVICE_ID : selectedDevice || acceptedReadings[0].device_id;
+    if (!selectedDevice || (effectiveSource === 'hardware' && selectedDevice !== HARDWARE_DEVICE_ID)) {
       setSelectedDevice(activeDevice);
     }
 
@@ -163,14 +214,12 @@ function Dashboard({ theme, onToggleTheme }) {
     if (latestForActiveDevice) {
       applySensorSnapshot(latestForActiveDevice.sensors, latestForActiveDevice.timestamp);
     }
-  }, [applySensorSnapshot, mergeDevices, selectedDevice, sourceMode]);
+  }, [applySensorSnapshot, effectiveSource, mergeDevices, selectedDevice]);
 
   useLiveReadings({
     token,
     onReadings: handleLiveReadings,
   });
-
-  const selectedDeviceForMode = sourceMode === 'hardware' ? HARDWARE_DEVICE_ID : selectedDevice;
 
   const handleSourceModeChange = useCallback((nextMode) => {
     if (!SOURCE_MODES.has(nextMode) || nextMode === sourceMode) {
@@ -185,10 +234,14 @@ function Dashboard({ theme, onToggleTheme }) {
     setSourceMode(nextMode);
   }, [sourceMode]);
 
+  useEffect(() => {
+    const intervalId = setInterval(() => setFreshnessTick(Date.now()), HARDWARE_FRESHNESS_TICK_MS);
+    return () => clearInterval(intervalId);
+  }, []);
+
   const loadAlertHistory = useCallback(async () => {
     try {
-      const sourceParam = sourceParamForMode(sourceMode);
-      const sourceQuery = sourceParam ? `&source=${encodeURIComponent(sourceParam)}` : '';
+      const sourceQuery = effectiveSourceParam ? `&source=${encodeURIComponent(effectiveSourceParam)}` : '';
       const alerts = await apiFetch(`/sensors/alerts?limit=${ALERT_HISTORY_LIMIT}${sourceQuery}`, token);
       setAlertHistory(Array.isArray(alerts) ? alerts : []);
       setAlertHistoryError('');
@@ -199,7 +252,7 @@ function Dashboard({ theme, onToggleTheme }) {
       }
       setAlertHistoryError('Could not load alert history from the backend.');
     }
-  }, [token, logout, sourceMode]);
+  }, [token, logout, effectiveSourceParam]);
 
   useEffect(() => {
     localStorage.setItem(SOURCE_MODE_STORAGE_KEY, sourceMode);
@@ -212,20 +265,33 @@ function Dashboard({ theme, onToggleTheme }) {
   }, [sourceMode]);
 
   useEffect(() => {
+    setSensorData({});
+    setLastUpdated(null);
+    setLatestReadingsByDevice({});
+    setPredictiveInsightsByDevice({});
+    setDevices([]);
+    setSelectedDevice((current) => {
+      if (effectiveSource === 'hardware') {
+        return HARDWARE_DEVICE_ID;
+      }
+      return current || (sourceMode === 'hardware' ? HARDWARE_DEVICE_ID : SIMULATION_DEVICE_IDS[0]);
+    });
+  }, [effectiveSource, sourceMode]);
+
+  useEffect(() => {
     if (!token) {
       return;
     }
 
     const loadDevices = async () => {
       try {
-        const sourceParam = sourceParamForMode(sourceMode);
-        const sourceQuery = sourceParam ? `?source=${encodeURIComponent(sourceParam)}` : '';
+        const sourceQuery = effectiveSourceParam ? `?source=${encodeURIComponent(effectiveSourceParam)}` : '';
         const list = await apiFetch(`/sensors/devices${sourceQuery}`, token);
         const cleaned = Array.isArray(list) ? list.filter((id) => typeof id === 'string' && id.trim()) : [];
         setDevices(cleaned);
         setDevicesError('');
         setSelectedDevice((current) => {
-          if (sourceMode === 'hardware') {
+          if (effectiveSource === 'hardware') {
             return HARDWARE_DEVICE_ID;
           }
           if (current && SIMULATION_DEVICE_IDS.includes(current)) {
@@ -243,6 +309,46 @@ function Dashboard({ theme, onToggleTheme }) {
     };
 
     loadDevices();
+  }, [token, logout, effectiveSource, effectiveSourceParam]);
+
+  useEffect(() => {
+    if (!token || sourceMode !== 'hardware') {
+      return undefined;
+    }
+
+    let cancelled = false;
+
+    const loadLatestHardwareReading = async () => {
+      try {
+        const params = new URLSearchParams({
+          device_id: HARDWARE_DEVICE_ID,
+          source: 'hardware',
+        });
+        const readings = await apiFetch(`/sensors/latest-readings?${params.toString()}`, token);
+        if (cancelled || !Array.isArray(readings)) {
+          return;
+        }
+        const hardwareReading = readings.find((reading) => (
+          normalizeReadingSource(reading) === 'hardware' && reading.device_id === HARDWARE_DEVICE_ID
+        ));
+        if (hardwareReading) {
+          setLatestHardwareReading((current) => (
+            isNewerReading(hardwareReading, current) ? hardwareReading : current
+          ));
+        }
+      } catch (err) {
+        if (err.message === 'unauthorized') {
+          logout();
+        }
+      }
+    };
+
+    loadLatestHardwareReading();
+    const intervalId = setInterval(loadLatestHardwareReading, HARDWARE_HEALTH_POLL_MS);
+    return () => {
+      cancelled = true;
+      clearInterval(intervalId);
+    };
   }, [token, logout, sourceMode]);
 
   useEffect(() => {
@@ -270,9 +376,8 @@ function Dashboard({ theme, onToggleTheme }) {
         if (selectedDeviceForMode) {
           params.set('device_id', selectedDeviceForMode);
         }
-        const sourceParam = sourceParamForMode(sourceMode);
-        if (sourceParam) {
-          params.set('source', sourceParam);
+        if (effectiveSourceParam) {
+          params.set('source', effectiveSourceParam);
         }
         const query = params.toString() ? `?${params.toString()}` : '';
         const latestReadings = await apiFetch(`/sensors/latest-readings${query}`, token);
@@ -280,7 +385,7 @@ function Dashboard({ theme, onToggleTheme }) {
           return;
         }
         const readings = Array.isArray(latestReadings)
-          ? latestReadings.filter((reading) => readingMatchesMode(reading, sourceMode))
+          ? latestReadings.filter((reading) => readingMatchesMode(reading, effectiveSource))
           : [];
 
         setLatestReadingsByDevice(() => {
@@ -321,7 +426,7 @@ function Dashboard({ theme, onToggleTheme }) {
       cancelled = true;
       clearInterval(intervalId);
     };
-  }, [token, selectedDeviceForMode, sourceMode, logout, applySensorSnapshot, mergeDevices]);
+  }, [token, selectedDeviceForMode, effectiveSource, effectiveSourceParam, logout, applySensorSnapshot, mergeDevices]);
 
   useEffect(() => {
     if (!token || !selectedDeviceForMode) {
@@ -333,9 +438,8 @@ function Dashboard({ theme, onToggleTheme }) {
     const loadPredictiveInsight = async () => {
       try {
         const params = new URLSearchParams({ device_id: selectedDeviceForMode });
-        const sourceParam = sourceParamForMode(sourceMode);
-        if (sourceParam) {
-          params.set('source', sourceParam);
+        if (effectiveSourceParam) {
+          params.set('source', effectiveSourceParam);
         }
         const response = await apiFetch(`/predict/insights?${params.toString()}`, token);
         if (cancelled) {
@@ -357,19 +461,28 @@ function Dashboard({ theme, onToggleTheme }) {
     return () => {
       cancelled = true;
     };
-  }, [token, selectedDeviceForMode, sourceMode, logout]);
+  }, [token, selectedDeviceForMode, effectiveSourceParam, logout]);
 
   const selectedMachineReading = selectedDeviceForMode ? latestReadingsByDevice[selectedDeviceForMode] : null;
   const selectedPredictiveInsight = selectedDeviceForMode ? predictiveInsightsByDevice[selectedDeviceForMode] : null;
   const selectedMachineType = selectedMachineReading?.sensor_id || selectedMachineReading?.payload?.machine || '';
-  const labelContext = selectedDevice || selectedMachineType;
-  const displayDevices = sourceMode === 'hardware' ? [HARDWARE_DEVICE_ID] : SIMULATION_DEVICE_IDS;
-  const sourceParam = sourceParamForMode(sourceMode);
-  const showHardwarePanel = sourceMode === 'hardware' || Boolean(selectedMachineReading?.hardware || selectedMachineReading?.payload?.hardware);
-  const realHardwareWaiting = sourceMode === 'hardware' && !selectedMachineReading;
-  const machineEmptyText = sourceMode === 'hardware'
+  const labelContext = selectedDeviceForMode || selectedMachineType;
+  const displayDevices = effectiveSource === 'hardware' ? [HARDWARE_DEVICE_ID] : SIMULATION_DEVICE_IDS;
+  const sourceParam = effectiveSourceParam;
+  const showHardwarePanel = sourceMode === 'hardware' && (effectiveSource === 'hardware' || fallbackActive);
+  const realHardwareWaiting = sourceMode === 'hardware' && effectiveSource === 'hardware' && !selectedMachineReading;
+  const machineEmptyText = sourceMode === 'hardware' && effectiveSource === 'hardware'
     ? 'Waiting for ESP32 hardware telemetry on cooperative/device/Mixer_01/telemetry'
     : 'Waiting for backend data from Node-RED telemetry.';
+  const sourcePillClass = fallbackActive ? 'source-pill--fallback' : `source-pill--${effectiveSource}`;
+  const sourcePillLabel = fallbackActive
+    ? 'ESP32 HARDWARE OFFLINE - SIMULATION FALLBACK ACTIVE'
+    : effectiveSource === 'hardware'
+      ? 'ESP32 HARDWARE TELEMETRY ACTIVE'
+      : 'Simulation telemetry active';
+  const fallbackLastHardwareLabel = latestHardwareReading?.timestamp
+    ? new Date(latestHardwareReading.timestamp).toLocaleString()
+    : 'No hardware message received yet';
 
   useEffect(() => {
     console.debug('[telemetry-source]', sourceMode, sourceParam);
@@ -415,7 +528,7 @@ function Dashboard({ theme, onToggleTheme }) {
                   {!devicesError && sourceMode === 'hardware' && realHardwareWaiting && (
                     <div className="machine-empty">{machineEmptyText}</div>
                   )}
-                  {!devicesError && sourceMode === 'simulation' && devices.length === 0 && (
+                  {!devicesError && effectiveSource === 'simulation' && devices.length === 0 && (
                     <div className="machine-empty">{machineEmptyText}</div>
                   )}
                   {displayDevices.map((id) => (
@@ -434,7 +547,7 @@ function Dashboard({ theme, onToggleTheme }) {
                       <p className="machine-card__hint">
                         {latestReadingsByDevice[id]
                           ? `${normalizeReadingSource(latestReadingsByDevice[id])} telemetry`
-                          : sourceMode === 'hardware'
+                          : effectiveSource === 'hardware'
                             ? 'Waiting for ESP32 data'
                             : 'Simulation telemetry'}
                       </p>
@@ -449,12 +562,19 @@ function Dashboard({ theme, onToggleTheme }) {
                     <p className="section-kicker">Overview</p>
 	                    <h2 className="sensor-section__title">{selectedDeviceForMode || 'All machines'}</h2>
                   </div>
-                  <span className={`source-pill source-pill--${sourceMode}`}>
-                    {sourceMode === 'hardware'
-                      ? 'ESP32 HARDWARE TELEMETRY ACTIVE'
-                      : 'Simulation telemetry active'}
+                  <span className={`source-pill ${sourcePillClass}`}>
+                    {sourcePillLabel}
                   </span>
                 </div>
+                {fallbackActive && (
+                  <div className="mode-empty mode-empty--fallback">
+                    <strong>Hardware not connected. Showing simulation fallback.</strong>
+                    <span>Selected mode: Real Hardware</span>
+                    <span>Effective source: Simulation fallback</span>
+                    <span>Reason: ESP32 hardware not connected</span>
+                    <span>Last hardware message: {fallbackLastHardwareLabel}</span>
+                  </div>
+                )}
                 {realHardwareWaiting && (
                   <div className="mode-empty">
                     Waiting for ESP32 hardware telemetry on cooperative/device/Mixer_01/telemetry
@@ -478,11 +598,11 @@ function Dashboard({ theme, onToggleTheme }) {
 	                        deviceId={selectedDeviceForMode || null}
                         source={sourceParam}
                         forceEmpty={
-                          sourceMode === 'hardware' &&
+                          effectiveSource === 'hardware' &&
                           (selectedMachineReading?.sensors?.[key] === null || selectedMachineReading?.sensors?.[key] === undefined)
                         }
                         emptyMessage={
-                          sourceMode === 'hardware' &&
+                          effectiveSource === 'hardware' &&
                           (selectedMachineReading?.sensors?.[key] === null || selectedMachineReading?.sensors?.[key] === undefined)
                             ? 'Not available for ESP32 prototype'
                             : 'Waiting for data...'
@@ -495,7 +615,12 @@ function Dashboard({ theme, onToggleTheme }) {
 
               <aside className="dashboard-secondary" aria-label="Decision support and recent alerts">
                 {showHardwarePanel && (
-                  <HardwareTelemetryPanel reading={selectedMachineReading} waiting={realHardwareWaiting} />
+                  <HardwareTelemetryPanel
+                    reading={effectiveSource === 'hardware' ? selectedMachineReading : null}
+                    waiting={realHardwareWaiting}
+                    offline={fallbackActive}
+                    lastHardwareReading={latestHardwareReading}
+                  />
                 )}
                 <PredictiveInsightPanel
 	                  deviceId={selectedDeviceForMode}
