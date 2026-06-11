@@ -19,7 +19,7 @@ function normalizedRole(role) {
   return role === 'admin' ? 'admin' : 'technician';
 }
 
-export default function Navbar({ onOpenUserMgmt }) {
+export default function Navbar({ onOpenUserMgmt, themeControl }) {
   const { username, role, logout } = useAuth();
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef(null);
@@ -47,7 +47,10 @@ export default function Navbar({ onOpenUserMgmt }) {
         </div>
 
         {/* Avatar / user menu */}
-        <div className="navbar__user" ref={menuRef}>
+        <div className="navbar__actions" ref={menuRef}>
+          {themeControl}
+
+          <div className="navbar__user">
           <button
             className="navbar__avatar"
             onClick={() => setMenuOpen((o) => !o)}
@@ -89,6 +92,7 @@ export default function Navbar({ onOpenUserMgmt }) {
               </button>
             </div>
           )}
+          </div>
         </div>
       </div>
     </nav>

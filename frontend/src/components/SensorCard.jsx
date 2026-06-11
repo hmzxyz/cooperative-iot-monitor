@@ -15,8 +15,10 @@ function SensorCard({ label, value, unit }) {
     return undefined;
   }, [value]);
 
+  const isUnavailable = value === 'Not available';
+
   return (
-    <div className={`sensor-card${flash ? ' sensor-card--updated' : ''}`}>
+    <div className={`sensor-card${flash ? ' sensor-card--updated' : ''}${isUnavailable ? ' sensor-card--unavailable' : ''}`}>
       <div className="sensor-card__header">
         <span>{label}</span>
         <span className="sensor-card__unit">{unit}</span>

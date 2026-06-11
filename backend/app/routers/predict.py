@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.auth import get_current_user
 from app.database import get_db
 from app.models.sensor_reading import SensorReading
+from app.source_filters import apply_source_filter
 from app.services.predictive_insights import generate_predictive_insight
 
 router = APIRouter(prefix="/api/predict", tags=["predict"])
@@ -34,6 +35,7 @@ def _to_frontend_status(status: str | None) -> str:
 @router.get("/analytics")
 async def analytics(
     device_id: str | None = None,
+    source: str | None = None,
     db: AsyncSession = Depends(get_db),
     _user=Depends(get_current_user),
 ):
@@ -50,6 +52,7 @@ async def analytics(
     ).where(SensorReading.sensors.is_not(None))
     if device_id:
         stmt = stmt.where(SensorReading.device_id == device_id)
+    stmt = apply_source_filter(stmt, SensorReading, source)
     stmt = stmt.order_by(desc(SensorReading.timestamp), desc(SensorReading.id)).limit(1)
     result = await db.execute(stmt)
     row = result.first()
@@ -117,6 +120,7 @@ async def analytics(
 @router.get("/insights")
 async def insights(
     device_id: str | None = None,
+    source: str | None = None,
     db: AsyncSession = Depends(get_db),
     _user=Depends(get_current_user),
 ):
@@ -133,6 +137,7 @@ async def insights(
     ).where(SensorReading.sensors.is_not(None))
     if device_id:
         stmt = stmt.where(SensorReading.device_id == device_id)
+    stmt = apply_source_filter(stmt, SensorReading, source)
     stmt = stmt.order_by(desc(SensorReading.timestamp), desc(SensorReading.id)).limit(1)
     result = await db.execute(stmt)
     row = result.first()

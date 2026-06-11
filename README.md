@@ -37,6 +37,17 @@ The active Postgres table is `sensor_readings` with bundle-style rows:
 - `sensors` JSONB
 - `timestamp`
 
+Simulation and hardware telemetry are stored in this same canonical
+`sensor_readings` table. The `source` field inside the persisted payload
+separates hardware rows from simulation rows. This avoids duplicating backend
+logic and lets the same dashboard, diagnostic, alert, and history mechanisms
+work for both data origins. For database inspection, optional read-only views
+expose source-specific rows:
+
+- `hardware_sensor_readings` filters rows where `source = hardware`
+- `simulation_sensor_readings` filters rows where `source = simulation` or a
+  legacy row has no source
+
 ## Important Endpoints
 
 - `GET /api/sensors/devices`
